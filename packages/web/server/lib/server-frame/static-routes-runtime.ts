@@ -105,6 +105,7 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
       app.get(/^(?!\/api|\/linear|.*\.(js|css|svg|png|jpg|jpeg|gif|ico|woff|woff2|ttf|eot|map)).*$/, async (_req, res, next) => {
         if (!await sendHtmlDocument(res, 'index.html')) next();
       });
+      });
       return;
     }
 
