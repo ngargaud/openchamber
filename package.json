@@ -210,5 +210,16 @@
     "happy-dom@21.0.4": "bun-patches/happy-dom@21.0.4.patch",
     "zod@4.6.7": "bun-patches/zod@4.6.7.patch",
     "streamdown@2.7.1": "bun-patches/streamdown@2.7.1.patch"
-  }
+  },
+  "trustedDependencies": [
+    "@heroui/shared-utils",
+    "@openuidev/lang-core",
+    "@parcel/watcher",
+    "@vscode/vsce-sign",
+    "electron-winstaller",
+    "esbuild",
+    "node-pty",
+    "protobufjs",
+    "sharp"
+  ]
 }

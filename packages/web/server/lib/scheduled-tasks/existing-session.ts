@@ -133,7 +133,7 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
     return result.task;
   };
 
-  const run = async (projectId: string, task: ScheduledTask, reason: 'manual' | 'scheduled', scheduledFor?: number, claimed: ScheduledTaskStatePatch = {}) => {
+  const run = async (projectId: string, task: ScheduledTask, reason: 'manual' | 'scheduled' | 'mqtt', scheduledFor?: number, claimed: ScheduledTaskStatePatch = {}) => {
     const triggeredAt = Date.now();
     const key = `${projectId}:${task.id}`;
     if (admissions.has(key)) {

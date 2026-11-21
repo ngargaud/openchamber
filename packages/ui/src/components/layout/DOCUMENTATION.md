@@ -350,6 +350,9 @@ so it survives the sidebar closing and reopening. A folder change remounts the t
   at every width and mounts no chat. The editor chat waits for its own session
   directory before selecting the restored session or a notification's reply.
 
+- The header shows the event-tasks title while its page is open, after the
+  scheduled-tasks title and before archive.
+
 ## Decisions
 
 ### Why the header keeps the cost split in the tooltip

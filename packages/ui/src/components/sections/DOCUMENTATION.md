@@ -1114,6 +1114,11 @@ that deletes the tunnels the page never read.
 
 ## Invariants
 
+### MQTT settings
+
+- Broker URLs accept `mqtt://`, `mqtts://`, `ws://` and `wss://`. WebSocket URLs keep their path, so `wss://mqtt.example.com:8084/mqtt` reaches the proxy's `/mqtt` endpoint. Use `wss://` for a remote broker behind a TLS reverse proxy; `mqtt://` needs a directly reachable TCP port.
+- The broker URL field shows the accepted schemes as visible helper text. Its placeholder is prefilled and never visible.
+
 ### Drafts, selection and policies
 
 - The OpenCode and Library groups each have their own machine picker in their navigation header (`SettingsTargetArea` in `lib/settings/machine-target.ts`): OpenCode's choice drives only the OpenCode pages, Library's drives Magic prompts, Snippets, Skills and the Skills catalog. Until a person makes a choice, both open on the current project, using the owning checkout for a paired-machine session when known. A deliberate Global selection stays selected in that group. Code outside a page names its area explicitly (stores, draft guards, `captureSettingsDirectory`); a page's project selector reads it from `SettingsTargetAreaContext`, which `SettingsMachineTarget` provides. Switching one area keeps the other's machine and drafts. The pickers sit in the header rows, which keep their height, and each header reserves the wider of the two group labels so both pickers get the same room and their names line up; a machine that is not online cannot be chosen, and one that goes offline while chosen leaves its pages unavailable rather than falling back to this computer. Checkout-aware pages keep the project picker in their own toolbar or sidebar so its options belong to the machine named in navigation. Behavior has only machine-wide settings.
