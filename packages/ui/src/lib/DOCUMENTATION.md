@@ -15,9 +15,10 @@ target. The host uses the same draft schema for sidebar requests and restoration
 - Tablets and fine-pointer touch desktops follow the viewport width: a coarse-pointer tablet is mobile up to 768 CSS px wide, so rotating it can still reload into the other shell.
 - Hover styles follow the device class `device.ts` puts on the root. Under `device-desktop` an element under the pointer gets them whatever the browser reports; under `device-mobile`, `device-tablet` or no class they need `@media (hover: hover)` (the `hover` variant in `index.css`). A hover rule written by hand in a stylesheet carries the same two conditions.
 
-- `mqttBrokers.ts` parses saved brokers with a Zod schema before the UI uses
-  them. A malformed localStorage entry becomes an empty list, and a write
-  broadcasts `openchamber:mqtt-brokers-changed`.
+- `mqttBrokers.ts` stores saved brokers on the server (`/api/openchamber/mqtt/brokers`,
+  backed by `<data-dir>/mqtt-brokers.json`) and caches them in localStorage for
+  offline use. A malformed entry becomes an empty list, and a write broadcasts
+  `openchamber:mqtt-brokers-changed`.
 
 ## Decisions
 
