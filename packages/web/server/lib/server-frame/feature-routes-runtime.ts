@@ -55,6 +55,7 @@ import { registerProjectIconRoutes } from '../appearance/project-icon-routes.js'
 import { registerAppearanceRoutes } from '../appearance/routes.js';
 import { registerScheduledTaskRoutes } from '../scheduled-tasks/routes.js';
 import { registerMqttRoutes } from '../mqtt/routes.js';
+import { createMqttBrokerStore } from '../mqtt/broker-store.js';
 import { fillScheduledWorktreeBridge } from '../scheduled-tasks/worktree-bridge.js';
 import { shareWorktreeCreation } from '../node-self/satellite.js';
 import { configureSatelliteCredentials } from '../nodes/satellites-git.js';
@@ -456,7 +457,8 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       writeSseEvent,
     });
 
-    registerMqttRoutes(app, { mqttClient: routeDependencies.mqttClient ?? null });
+    const mqttBrokerStore = createMqttBrokerStore({ fsPromises, path, dataDir: openchamberDataDir });
+    registerMqttRoutes(app, { mqttClient: routeDependencies.mqttClient ?? null, mqttBrokerStore });
     registerOpenChamberSessionRoutes(app, {
       readSettingsFromDiskMigrated,
       sanitizeProjects,
