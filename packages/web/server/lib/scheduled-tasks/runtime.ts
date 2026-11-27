@@ -893,11 +893,11 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
     const pending = folderWait.pendingFor(task) ?? onceDelivery.pendingFor(task);
     if (reason === 'manual' && pending === null) return dispatchTask(projectID, taskID, reason, scheduledFor, triggerPayload, triggerTopic);
     const due = pending ?? scheduledFor;
-    if (task.schedule.kind === 'once' && isFiniteNumber(due) && await folderWait.offlineFolder(projectID)) {
+    if (task.schedule?.kind === 'once' && isFiniteNumber(due) && await folderWait.offlineFolder(projectID)) {
       return waitForFolder(projectID, task, due);
     }
     const current = tasksByProject.get(projectID)?.get(taskID);
-    if (task.schedule.kind === 'once' && (!current || !sameSchedule(current, task))) return { ok: false, skipped: true };
+    if (task.schedule?.kind === 'once' && (!current || !sameSchedule(current, task))) return { ok: false, skipped: true };
     return dispatchTask(projectID, taskID, 'scheduled', due, triggerPayload, triggerTopic);
   };
 
@@ -925,11 +925,11 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
     if (task.targetSessionId) {
       const sessionTasks = existingSessionTasks;
       if (!sessionTasks) return { ok: false, error: 'Existing-session scheduling is unavailable', statusCode: 503 };
-      const nextRunAt = computeNextRunAt(task, Math.max(Date.now(), (scheduledFor ?? 0) + 1));
       const admit = (claimed: ScheduledTaskStatePatch): Promise<ScheduledTaskRunResult> => sessionTasks.run(projectID, effectiveTask, reason, scheduledFor, claimed);
-      if (reason === 'scheduled' && task.schedule.kind === 'once' && isFiniteNumber(scheduledFor)) {
+      if (reason === 'scheduled' && task.schedule?.kind === 'once' && isFiniteNumber(scheduledFor)) {
         return onceDelivery.attempt(projectID, task, scheduledFor, admit, async () => (await folderWait.offlineFolder(projectID) ? waitForFolder(projectID, task, scheduledFor, true) : null));
       }
+      const nextRunAt = computeNextRunAt(task, Math.max(Date.now(), (scheduledFor ?? 0) + 1));
       const result = await admit({ nextRunAt: nextRunAt ?? undefined });
       if (reason === 'scheduled' && !scheduleFutureRun(projectID, taskID, nextRunAt)) await rescheduleAfterSlowAdmission(projectID, task);
       return result;
@@ -968,7 +968,7 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
           if (!candidate?.enabled) {
             return false;
           }
-          if (task.schedule.kind === 'once' && !sameSchedule(candidate, task)) {
+          if (task.schedule?.kind === 'once' && !sameSchedule(candidate, task)) {
             return false;
           }
           const lastScheduledFor = candidate.state?.lastScheduledFor;
@@ -1147,7 +1147,7 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
           status = 'skipped';
           errorMessage = error.message;
         } else {
-          if (reason === 'scheduled' && task.schedule.kind === 'once' && isFiniteNumber(scheduledFor) && !createdSessionID && await folderWait.offlineFolder(projectID)) {
+          if (reason === 'scheduled' && task.schedule?.kind === 'once' && isFiniteNumber(scheduledFor) && !createdSessionID && await folderWait.offlineFolder(projectID)) {
             return await waitForFolder(projectID, task, scheduledFor, true);
           }
           status = 'error';

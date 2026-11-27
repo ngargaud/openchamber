@@ -37,7 +37,7 @@ export interface OnceDeliveryOptions {
 
 export const createOnceDelivery = ({ store, dueMsOf, maxAttempts = MAX_ATTEMPTS, delayMs = retryDelayMs, leaseMs = ATTEMPT_LEASE_MS, taskOf, arm, disarm, run, remember, cancelQueued, emitQueued, warn }: OnceDeliveryOptions) => {
   const admitting = new Set<string>();
-  const waits = (task: ScheduledTask, due: number) => task.enabled && task.schedule.kind === 'once' && dueMsOf(task) === due;
+  const waits = (task: ScheduledTask, due: number) => task.enabled && task.schedule?.kind === 'once' && dueMsOf(task) === due;
 
   const pendingFor = (task: ScheduledTask): number | null => {
     const due = task.state?.sendRetry?.due;
@@ -129,7 +129,7 @@ export const createOnceDelivery = ({ store, dueMsOf, maxAttempts = MAX_ATTEMPTS,
   };
 
   const settle = async (projectID: string, status: ScheduledTaskStatus, task: ScheduledTask | null) => {
-    if (!task?.enabled || task.schedule.kind !== 'once' || status === 'queued') return task;
+    if (!task?.enabled || task.schedule?.kind !== 'once' || status === 'queued') return task;
     const due = dueMsOf(task);
     return due !== null && task.state.lastScheduledFor === due ? consume(projectID, task) : task;
   };
