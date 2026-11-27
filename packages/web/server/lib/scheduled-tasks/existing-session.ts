@@ -146,7 +146,7 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
     try {
       if (reason === 'scheduled') {
         const claim = await projectConfigRuntime.updateScheduledTaskStateIf(projectId, task.id,
-          (candidate) => candidate.enabled && (task.schedule.kind !== 'once' || sameSchedule(candidate, task)) && (!isFiniteNumber(candidate.state?.lastScheduledFor) || Math.abs(candidate.state.lastScheduledFor - (scheduledFor === undefined ? Number.NaN : scheduledFor)) > 5_000),
+          (candidate) => candidate.enabled && (task.schedule?.kind !== 'once' || sameSchedule(candidate, task)) && (!isFiniteNumber(candidate.state?.lastScheduledFor) || Math.abs(candidate.state.lastScheduledFor - (scheduledFor === undefined ? Number.NaN : scheduledFor)) > 5_000),
           { lastScheduledFor: scheduledFor, waitingForFolder: undefined, nextRunAt: nextRunAt ?? undefined });
         if (!claim.updated) return { ok: false, skipped: true };
       }

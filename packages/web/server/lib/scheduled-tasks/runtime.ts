@@ -896,11 +896,11 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
     const pending = folderWait.pendingFor(task);
     if (reason === 'manual' && pending === null) return dispatchTask(projectID, taskID, reason, scheduledFor, triggerPayload, triggerTopic);
     const due = pending ?? scheduledFor;
-    if (task.schedule.kind === 'once' && isFiniteNumber(due) && await folderWait.offlineFolder(projectID)) {
+    if (task.schedule?.kind === 'once' && isFiniteNumber(due) && await folderWait.offlineFolder(projectID)) {
       return waitForFolder(projectID, task, due);
     }
     const current = tasksByProject.get(projectID)?.get(taskID);
-    if (task.schedule.kind === 'once' && (!current || !sameSchedule(current, task))) return { ok: false, skipped: true };
+    if (task.schedule?.kind === 'once' && (!current || !sameSchedule(current, task))) return { ok: false, skipped: true };
     return dispatchTask(projectID, taskID, 'scheduled', due, triggerPayload, triggerTopic);
   };
 
@@ -930,10 +930,10 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
       const nextRunAt = computeNextRunAt(task, Math.max(Date.now(), (scheduledFor ?? 0) + 1));
       const result = await existingSessionTasks.run(projectID, effectiveTask, reason, scheduledFor, nextRunAt);
       if (reason === 'scheduled') {
-        if (task.schedule.kind === 'once' && isFiniteNumber(scheduledFor) && !result.ok && !result.skipped && !result.queued && await folderWait.offlineFolder(projectID)) {
+        if (task.schedule?.kind === 'once' && isFiniteNumber(scheduledFor) && !result.ok && !result.skipped && !result.queued && await folderWait.offlineFolder(projectID)) {
           return waitForFolder(projectID, task, scheduledFor, true);
         }
-        if (task.schedule.kind === 'once' && result.task && !result.skipped) {
+        if (task.schedule?.kind === 'once' && result.task && !result.skipped) {
           await consumeOneTimeTask(projectID, result.task);
         } else if (!scheduleFutureRun(projectID, taskID, nextRunAt)) await rescheduleAfterSlowAdmission(projectID, task);
       }
@@ -973,7 +973,7 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
           if (!candidate?.enabled) {
             return false;
           }
-          if (task.schedule.kind === 'once' && !sameSchedule(candidate, task)) {
+          if (task.schedule?.kind === 'once' && !sameSchedule(candidate, task)) {
             return false;
           }
           const lastScheduledFor = candidate.state?.lastScheduledFor;
@@ -1152,7 +1152,7 @@ export const createScheduledTasksRuntime = (deps: ScheduledTasksDependencies) =>
           status = 'skipped';
           errorMessage = error.message;
         } else {
-          if (reason === 'scheduled' && task.schedule.kind === 'once' && isFiniteNumber(scheduledFor) && !createdSessionID && await folderWait.offlineFolder(projectID)) {
+          if (reason === 'scheduled' && task.schedule?.kind === 'once' && isFiniteNumber(scheduledFor) && !createdSessionID && await folderWait.offlineFolder(projectID)) {
             return await waitForFolder(projectID, task, scheduledFor, true);
           }
           status = 'error';

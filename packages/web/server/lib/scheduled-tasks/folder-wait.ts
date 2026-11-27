@@ -5,7 +5,7 @@ const RECHECK_MS = 15_000;
 
 export type DueMs = (task: ScheduledTask) => number | null;
 
-const isOnce = (task: ScheduledTask) => task.schedule.kind === 'once';
+const isOnce = (task: ScheduledTask) => task.schedule?.kind === 'once';
 
 export const createFolderWait = ({ store, dueMsOf, folderOf, isUnreachable = directoryReachability.isUnreachable, recheckMs = RECHECK_MS }: {
   store: ScheduledTaskStore;
