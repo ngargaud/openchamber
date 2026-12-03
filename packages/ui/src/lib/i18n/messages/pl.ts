@@ -830,6 +830,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.loopFile.toggleDisabled': 'Włączenie jest kontrolowane przez plik pętli; ustaw enabled w frontmatterze Markdown',
   'sessions.scheduledTasks.dialog.loopFile.actionsDisabled': 'Zadania pętli są konfigurowane w pliku Markdown .agents/loops',
   'sessions.scheduledTasks.dialog.loopFile.enableOnThisComputer': 'Z tego repozytorium. Włącz, aby uruchamiać na tym komputerze.',
+  'sessions.scheduledTasks.dialog.brokerRemoved': 'Zapisany broker został usunięty. Wybierz innego brokera, aby ponownie włączyć to zadanie.',
   'sessions.scheduledTasks.dialog.loopFile.changedSinceEnabled': 'Zmienione od włączenia. Włącz ponownie, aby uruchamiać.',
   'sessions.scheduledTasks.editor.title.edit': 'Edytuj zaplanowane zadanie',
   'sessions.scheduledTasks.editor.title.new': 'Nowe zaplanowane zadanie',

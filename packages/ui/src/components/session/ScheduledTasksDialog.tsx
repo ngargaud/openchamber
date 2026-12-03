@@ -337,13 +337,30 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
     if (!projectID) {
       return;
     }
+    if (enabled && task.mqtt?.broker) {
+      try {
+        const { readMqttBrokers } = await import('@/lib/mqttBrokers');
+        const brokers = await readMqttBrokers();
+        const brokerKnown = brokers.some((broker) => broker.url.trim() === task.mqtt?.broker?.trim());
+        if (!brokerKnown) {
+          toast.error(t('sessions.scheduledTasks.dialog.brokerRemoved'));
+          return;
+        }
+      } catch {
+        // If broker list can't be read, allow the toggle attempt to proceed.
+      }
+    }
     setMutatingTaskID(task.id);
     setTasks((prev) => prev.map((item) => (item.id === task.id ? { ...item, enabled, loopApproval: undefined } : item)));
     try {
       if (task.loopFile) {
         await setLoopScheduledTaskEnabled(projectID, task.id, enabled);
       } else {
-        await upsertScheduledTask(projectID, { ...task, enabled });
+        const brokerRemovedError = 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
+        const nextTask = enabled && task.state?.lastError === brokerRemovedError
+          ? { ...task, enabled, state: { ...task.state, lastError: undefined, lastStatus: 'idle' as const } }
+          : { ...task, enabled };
+        await upsertScheduledTask(projectID, nextTask);
       }
       await reloadTasks(projectID, { silent: true });
     } catch (error) {
@@ -657,9 +674,16 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
                   ) : null}
                 </div>
 
-                {task.state?.lastError ? (
-                  <ScheduledTaskNote message={task.state.lastError} tone={status === 'queued' ? 'warning' : status === 'skipped' ? 'muted' : 'error'} dimmed={!task.enabled} />
-                ) : null}
+                {task.state?.lastError ? (() => {
+                  const brokerRemoved = task.state.lastError === 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
+                  return (
+                    <ScheduledTaskNote
+                      message={brokerRemoved ? t('sessions.scheduledTasks.dialog.brokerRemoved') : task.state.lastError!}
+                      tone={brokerRemoved || status === 'queued' ? 'warning' : status === 'skipped' ? 'muted' : 'error'}
+                      dimmed={!task.enabled}
+                    />
+                  );
+                })() : null}
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-1">

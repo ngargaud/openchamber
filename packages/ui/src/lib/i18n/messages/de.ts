@@ -603,6 +603,7 @@ export const dict = {
   'sessions.scheduledTasks.dialog.loopFile.toggleDisabled': 'Aktiviert wird durch die Loop-Datei gesteuert; setze enabled im Markdown-Frontmatter',
   'sessions.scheduledTasks.dialog.loopFile.actionsDisabled': 'Loop-Aufgaben werden in ihrer .agents/loops-Markdown-Datei konfiguriert',
   'sessions.scheduledTasks.dialog.loopFile.enableOnThisComputer': 'Aus diesem Repository. Aktiviere es, damit es auf diesem Computer läuft.',
+  'sessions.scheduledTasks.dialog.brokerRemoved': 'Gespeicherter Broker entfernt. Wähle einen anderen Broker aus, um diese Aufgabe wieder zu aktivieren.',
   'sessions.scheduledTasks.dialog.loopFile.changedSinceEnabled': 'Seit dem Aktivieren geändert. Aktiviere es erneut, damit es läuft.',
   'sessions.scheduledTasks.editor.title.edit': 'Geplante Aufgabe bearbeiten',
   'sessions.scheduledTasks.editor.title.new': 'Neue geplante Aufgabe',

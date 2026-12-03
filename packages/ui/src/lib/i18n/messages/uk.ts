@@ -662,6 +662,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.loopFile.toggleDisabled': 'Активність контролюється файлом циклу; встановіть enabled у frontmatter Markdown',
   'sessions.scheduledTasks.dialog.loopFile.actionsDisabled': 'Завдання циклів налаштовуються у файлі Markdown .agents/loops',
   'sessions.scheduledTasks.dialog.loopFile.enableOnThisComputer': "З цього репозиторію. Увімкніть, щоб запускати на цьому комп'ютері.",
+  'sessions.scheduledTasks.dialog.brokerRemoved': 'Збережений брокер видалено. Виберіть інший брокер, щоб знову ввімкнути це завдання.',
   'sessions.scheduledTasks.dialog.loopFile.changedSinceEnabled': 'Змінено після ввімкнення. Увімкніть знову, щоб запускати.',
   "sessions.scheduledTasks.editor.title.edit": "Редагувати заплановане завдання",
   "sessions.scheduledTasks.editor.title.new": "Нове заплановане завдання",
