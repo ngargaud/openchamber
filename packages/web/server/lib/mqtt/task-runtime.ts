@@ -57,7 +57,7 @@ export const createMqttTaskRuntime = (deps: MqttTaskRuntimeDependencies) => {
     const result: MqttTaskEntry[] = [];
     for (const [projectID, taskMap] of deps.tasksByProject.entries()) {
       for (const task of taskMap.values()) {
-        if (task.mqtt) result.push({ projectID, task });
+        if (task.mqtt && task.enabled) result.push({ projectID, task });
       }
     }
     return result;

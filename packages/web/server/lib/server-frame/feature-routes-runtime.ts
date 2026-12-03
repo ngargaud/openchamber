@@ -458,7 +458,14 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
     });
 
     const mqttBrokerStore = createMqttBrokerStore({ fsPromises, path, dataDir: openchamberDataDir });
-    registerMqttRoutes(app, { mqttClient: routeDependencies.mqttClient ?? null, mqttBrokerStore });
+    registerMqttRoutes(app, {
+      mqttClient: routeDependencies.mqttClient ?? null,
+      mqttBrokerStore,
+      readSettingsFromDiskMigrated,
+      sanitizeProjects,
+      projectConfigRuntime,
+      scheduledTasksRuntime,
+    });
     registerOpenChamberSessionRoutes(app, {
       readSettingsFromDiskMigrated,
       sanitizeProjects,

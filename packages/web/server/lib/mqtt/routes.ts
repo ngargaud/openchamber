@@ -5,15 +5,36 @@ import type { MqttClientApi } from './types.js';
 import type { MqttBroker, MqttBrokerStore } from './broker-store.js';
 import { brokerSchema } from './broker-store.js';
 
+import { MQTT_BROKER_REMOVED_ERROR } from './types.js';
+
+export { MQTT_BROKER_REMOVED_ERROR };
+
 type MqttTestBody = {
   url?: unknown;
   username?: unknown;
   password?: unknown;
 };
 
+type ScheduledTaskLike = {
+  id: string;
+  enabled: boolean;
+  mqtt?: { broker?: string } | undefined;
+  state?: Record<string, unknown> | undefined;
+  [key: string]: unknown;
+};
+
 type MqttRouteDependencies = {
   mqttClient?: MqttClientApi | null;
   mqttBrokerStore?: MqttBrokerStore | null;
+  readSettingsFromDiskMigrated?: () => Promise<{ projects?: unknown } | null>;
+  sanitizeProjects?: (projects: unknown) => Array<{ id: string }>;
+  projectConfigRuntime?: {
+    listScheduledTasks: (projectID: string) => Promise<ScheduledTaskLike[]>;
+    upsertScheduledTask: (projectID: string, task: Record<string, unknown>) => Promise<unknown>;
+  } | null;
+  scheduledTasksRuntime?: {
+    syncProject: (projectID: string) => Promise<unknown>;
+  } | null;
 };
 
 export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDependencies): void => {
@@ -59,7 +80,44 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
       brokers.push(result.data);
     }
     try {
+      const previous = await mqttBrokerStore.readBrokers();
+      const nextUrls = new Set(brokers.map((broker) => broker.url.trim()).filter(Boolean));
+      const removedUrls = new Set(
+        previous
+          .map((broker) => broker.url.trim())
+          .filter((url) => url && !nextUrls.has(url)),
+      );
+
       await mqttBrokerStore.writeBrokers(brokers);
+
+      if (removedUrls.size > 0 && dependencies.projectConfigRuntime && dependencies.readSettingsFromDiskMigrated && dependencies.sanitizeProjects) {
+        const settings = await dependencies.readSettingsFromDiskMigrated();
+        const projects = dependencies.sanitizeProjects(settings?.projects || []);
+        for (const project of projects) {
+          const tasks = await dependencies.projectConfigRuntime.listScheduledTasks(project.id);
+          let changed = false;
+          for (const task of tasks) {
+            const brokerUrl = asNonEmptyString(task.mqtt?.broker);
+            if (!task.mqtt || !brokerUrl || !removedUrls.has(brokerUrl)) continue;
+            if (task.enabled === false && task.state?.lastError === MQTT_BROKER_REMOVED_ERROR) continue;
+            await dependencies.projectConfigRuntime.upsertScheduledTask(project.id, {
+              ...task,
+              enabled: false,
+              state: {
+                ...(task.state || {}),
+                lastStatus: 'error',
+                lastError: MQTT_BROKER_REMOVED_ERROR,
+                updatedAt: Date.now(),
+              },
+            });
+            changed = true;
+          }
+          if (changed && dependencies.scheduledTasksRuntime) {
+            await dependencies.scheduledTasksRuntime.syncProject(project.id);
+          }
+        }
+      }
+
       return res.json(brokers);
     } catch (error) {
       return res.status(500).json({ ok: false, error: String(error) });
