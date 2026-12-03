@@ -616,6 +616,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.loopFile.toggleDisabled': '启用状态由循环文件控制；请在 Markdown frontmatter 中设置 enabled',
   'sessions.scheduledTasks.dialog.loopFile.actionsDisabled': '循环任务在其 .agents/loops Markdown 文件中配置',
   'sessions.scheduledTasks.dialog.loopFile.enableOnThisComputer': '来自此仓库。启用后才会在这台电脑上运行。',
+  'sessions.scheduledTasks.dialog.brokerRemoved': '已保存的 Broker 已移除。请选择其他 Broker 以重新启用此任务。',
   'sessions.scheduledTasks.dialog.loopFile.changedSinceEnabled': '启用后已更改。重新启用后才会运行。',
   'sessions.scheduledTasks.editor.title.edit': '编辑计划任务',
   'sessions.scheduledTasks.editor.title.new': '新建计划任务',

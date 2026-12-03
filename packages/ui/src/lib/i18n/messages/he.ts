@@ -519,6 +519,7 @@ export const dict = {
   'sessions.scheduledTasks.dialog.loopFile.toggleDisabled': 'ההפעלה נשלטת על ידי קובץ הלולאה; יש להגדיר את enabled ב-frontmatter של קובץ ה-markdown',
   'sessions.scheduledTasks.dialog.loopFile.actionsDisabled': 'משימות לולאה מוגדרות בקובץ ה-markdown שלהן ב-.agents/loops',
   'sessions.scheduledTasks.dialog.loopFile.enableOnThisComputer': 'מהמאגר הזה. יש להפעיל כדי להריץ אותה במחשב הזה.',
+  'sessions.scheduledTasks.dialog.brokerRemoved': 'הברוקר השמור הוסר. בחר ברוקר אחר כדי להפעיל מחדש את המשימה הזו.',
   'sessions.scheduledTasks.dialog.loopFile.changedSinceEnabled': 'השתנתה מאז שהופעלה. יש להפעיל שוב כדי להריץ אותה.',
   'sessions.scheduledTasks.editor.title.edit': 'ערוך משימה מתוזמנת',
   'sessions.scheduledTasks.editor.title.new': 'משימה מתוזמנת חדשה',

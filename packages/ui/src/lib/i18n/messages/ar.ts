@@ -520,6 +520,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.dialog.loopFile.toggleDisabled': 'يتحكم ملف الحلقة في حالة التفعيل؛ اضبط enabled في الترويسة الأمامية لملف markdown',
   'sessions.scheduledTasks.dialog.loopFile.actionsDisabled': 'تُضبط مهام الحلقة في ملف markdown الخاص بها ضمن .agents/loops',
   'sessions.scheduledTasks.dialog.loopFile.enableOnThisComputer': 'من هذا المستودع. فعّلها لتشغيلها على هذا الحاسوب.',
+  'sessions.scheduledTasks.dialog.brokerRemoved': 'تمت إزالة الوسيط المحفوظ. اختر وسيطًا آخر لإعادة تفعيل هذه المهمة.',
   'sessions.scheduledTasks.dialog.loopFile.changedSinceEnabled': 'تغيّرت منذ أن فعّلتها. فعّلها مجددًا لتشغيلها.',
   'sessions.scheduledTasks.editor.title.edit': 'تعديل المهمة المجدولة',
   'sessions.scheduledTasks.editor.title.new': 'مهمة مجدولة جديدة',
