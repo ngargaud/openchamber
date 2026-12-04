@@ -284,6 +284,14 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
 
   React.useEffect(() => {
     let timeoutID: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (timeoutID) {
+        clearTimeout(timeoutID);
+      }
+      timeoutID = setTimeout(() => {
+        void reloadTasks(selectedProjectID, { silent: true });
+      }, 400);
+    };
     const unsubscribe = subscribeOpenchamberEvents((event) => {
       if (event.type !== 'scheduled-task-ran') {
         return;
@@ -291,17 +299,14 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
       if (event.projectId !== selectedProjectID) {
         return;
       }
-      if (timeoutID) {
-        clearTimeout(timeoutID);
-      }
-      timeoutID = setTimeout(() => {
-        void reloadTasks(selectedProjectID, { silent: true });
-      }, 400);
+      scheduleReload();
     });
+    window.addEventListener('openchamber:mqtt-brokers-changed', scheduleReload);
     return () => {
       if (timeoutID) {
         clearTimeout(timeoutID);
       }
+      window.removeEventListener('openchamber:mqtt-brokers-changed', scheduleReload);
       unsubscribe();
     };
   }, [selectedProjectID, reloadTasks]);
