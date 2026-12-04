@@ -264,9 +264,6 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
         return;
       }
       toast.error(error instanceof Error ? error.message : t('sessions.scheduledTasks.dialog.toast.loadFailed'));
-      if (!options?.silent) {
-        commitTaskList(projectID, []);
-      }
     } finally {
       if (mayEndTaskLoad(taskRequestGate, projectID, request, selectedProjectRef.current)) {
         setLoading(false);

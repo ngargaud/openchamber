@@ -9,8 +9,10 @@ Server-owned MQTT trigger runtime for OpenChamber. An event task carries an
 This module owns broker connections, topic subscriptions, trigger deduplication,
 template rendering for MQTT prompts, and the broker test-connection route.
 Scheduled-task persistence stays in `projects/project-config`, and execution
-stays in `scheduled-tasks/runtime`. The UI owns its broker list in browser
-localStorage and copies the selected broker URL and credentials into the task.
+stays in `scheduled-tasks/runtime`. Broker configuration lives in
+`<data-dir>/mqtt-brokers.json` behind `GET/PUT /api/openchamber/mqtt/brokers`;
+the UI caches the list in localStorage and copies the selected broker URL and
+credentials into the task.
 
 ## Task shape
 
@@ -45,11 +47,23 @@ A task may carry an `mqtt` field instead of a `schedule`:
   WebSocket path. `mqtt://` needs a directly reachable TCP port, which a
   containerized instance may not have.
 - A broker URL without a scheme gets `mqtt://` added.
+- Removing a saved broker disables every enabled MQTT task that references its
+  URL and records a broker-removed error on each task. The broker file is
+  authoritative; a project that cannot be updated is logged and skipped without
+  failing the broker write.
 - Trigger deduplication is in memory and per process. Tasks and their stored
   credentials survive a container rebuild through the `openchamber_projects`
   volume mounted at the config projects directory.
 
 ## Decisions
+
+### Why removing a broker disables its tasks instead of deleting them
+
+The task keeps its prompt, targeting, and trigger settings so selecting another
+saved broker is enough to re-enable it. Deleting would lose that configuration,
+and leaving it enabled would keep a subscription to a broker the user removed.
+The broker write is committed first; per-project failures are logged so one bad
+project cannot block the others or report a failed removal after the file changed.
 
 ### Why the scheduler owns execution
 
