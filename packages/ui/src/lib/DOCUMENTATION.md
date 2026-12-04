@@ -17,6 +17,12 @@
 
 ## Decisions
 
+### Why broker cache migration runs only once
+
+The first successful read copies brokers that exist only in the old localStorage
+cache into the server file. After that, an empty server list is authoritative:
+migrating on every read would restore brokers the user deliberately removed.
+
 ### Why a phone is recognized by the screen's short side and not by the viewport width
 
 A rotated phone's viewport and `screen.width` both report the long side, so a width check flips during rotation and the resize watcher reloads into the desktop shell. The short side stays the same in both orientations.

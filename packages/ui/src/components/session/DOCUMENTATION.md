@@ -128,6 +128,10 @@ own their contracts in `project-context/DOCUMENTATION.md` and
 - The event broker picker lists only saved brokers and shows their names. The
   saved broker URL, username, and password are copied into the task so a later
   broker edit or removal does not change an existing task.
+- Brokers are stored in `<data-dir>/mqtt-brokers.json` and cached in localStorage
+  for offline reads. Removing a broker disables its tasks and marks them broken;
+  re-enabling one requires a saved broker with the task's URL. A failed task
+  reload keeps the last known list instead of showing an empty one.
 - Event prompt and topic templates accept `{{payload}}`, `{{topic}}`,
   `{{payload.key}}`, and nested paths. Event editor copy uses event-specific
   title, description, and task-name placeholder.
@@ -135,6 +139,18 @@ own their contracts in `project-context/DOCUMENTATION.md` and
   message that triggers it.
 
 ## Decisions
+
+### Why a failed task reload keeps the last list
+
+A failed fetch is not an empty task list. Clearing the list on an error makes a
+transient server or network failure look like the user deleted every task, and
+hides the tasks until the next successful reload.
+
+### Why re-enabling checks the saved broker list
+
+A disabled task can outlive the broker it was saved with. Accepting a toggle
+without checking would re-enable a subscription the server cannot serve; the
+editor instead asks the user to pick another broker in that case.
 
 ### Why event tasks use the scheduled editor in a separate mode
 
