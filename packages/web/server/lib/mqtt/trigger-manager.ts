@@ -7,6 +7,7 @@ import type {
   MqttTaskEntry,
   MqttTasksRuntime,
 } from './types.js';
+import type { MqttBrokerStore } from './broker-store.js';
 
 const DEFAULT_BROKER = 'mqtt://localhost:1883';
 const DEDUP_TTL_MS = 60_000;
@@ -20,6 +21,7 @@ type TriggerManagerDependencies = {
   mqttClient: MqttClientApi;
   scheduledTasksRuntime: MqttTasksRuntime;
   logger?: MqttLogger;
+  mqttBrokerStore?: Pick<MqttBrokerStore, 'readBrokers'> | null;
 };
 
 type SubscriptionGroup = {
@@ -36,7 +38,7 @@ type ActiveSubscription = SubscriptionGroup & {
 };
 
 export const createMqttTriggerManager = (deps: TriggerManagerDependencies) => {
-  const { mqttClient, scheduledTasksRuntime, logger = console } = deps;
+  const { mqttClient, scheduledTasksRuntime, logger = console, mqttBrokerStore = null } = deps;
 
   const active = new Map<string, ActiveSubscription>();
   const recent = new Map<string, number>();
@@ -49,9 +51,26 @@ export const createMqttTriggerManager = (deps: TriggerManagerDependencies) => {
     }
   };
 
-  const brokerForTask = (task: MqttTask) => asNonEmptyString(task.mqtt?.broker) || DEFAULT_BROKER;
-  const usernameForTask = (task: MqttTask) => asNonEmptyString(task.mqtt?.username) || undefined;
-  const passwordForTask = (task: MqttTask) => asNonEmptyString(task.mqtt?.password) || undefined;
+  const connectionForTask = (task: MqttTask, brokers: Awaited<ReturnType<MqttBrokerStore['readBrokers']>>) => {
+    const brokerID = asNonEmptyString(task.mqtt?.brokerId);
+    const saved = brokerID ? brokers.find((broker) => broker.id === brokerID) : undefined;
+    if (brokerID && !saved) {
+      logger.warn('[mqtt-triggers] saved broker missing for task', { taskID: task.id, brokerID });
+      return null;
+    }
+    if (saved) {
+      return {
+        brokerUrl: saved.url,
+        username: asNonEmptyString(saved.username) || undefined,
+        password: asNonEmptyString(saved.password) || undefined,
+      };
+    }
+    return {
+      brokerUrl: asNonEmptyString(task.mqtt?.broker) || DEFAULT_BROKER,
+      username: asNonEmptyString(task.mqtt?.username) || undefined,
+      password: asNonEmptyString(task.mqtt?.password) || undefined,
+    };
+  };
   const qosForTask = (task: MqttTask): MqttQos => task.mqtt?.qos === 1 || task.mqtt?.qos === 2 ? task.mqtt.qos : 0;
   const higherQos = (a: MqttQos, b: MqttQos): MqttQos => a > b ? a : b;
   const subscriptionKey = (group: Omit<SubscriptionGroup, 'qos' | 'tasks'>) => (
@@ -84,22 +103,20 @@ export const createMqttTriggerManager = (deps: TriggerManagerDependencies) => {
     }
   };
 
-  const reconcile = () => {
+  const reconcile = async () => {
     if (!mqttClient.isAvailable()) {
       logger.warn('[mqtt-triggers] mqtt client unavailable; skipping reconcile');
       return;
     }
 
+    const brokers = mqttBrokerStore ? await mqttBrokerStore.readBrokers() : [];
     const desired = new Map<string, SubscriptionGroup>();
     for (const entry of scheduledTasksRuntime.listMqttTasks()) {
       const topic = entry.task.mqtt?.topic;
       if (!topic) continue;
-      const group = {
-        brokerUrl: brokerForTask(entry.task),
-        topic,
-        username: usernameForTask(entry.task),
-        password: passwordForTask(entry.task),
-      };
+      const connection = connectionForTask(entry.task, brokers);
+      if (!connection) continue;
+      const group = { ...connection, topic };
       const key = subscriptionKey(group);
       const existing = desired.get(key);
       if (existing) {

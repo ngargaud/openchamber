@@ -11,8 +11,8 @@ template rendering for MQTT prompts, and the broker test-connection route.
 Scheduled-task persistence stays in `projects/project-config`, and execution
 stays in `scheduled-tasks/runtime`. Broker configuration lives in
 `<data-dir>/mqtt-brokers.json` behind `GET/PUT /api/openchamber/mqtt/brokers`;
-the UI caches the list in localStorage and copies the selected broker URL and
-credentials into the task.
+the UI caches the list in localStorage and stores the selected broker's ID on
+the task; the URL and credentials are resolved from the broker file at runtime.
 
 ## Task shape
 
@@ -20,8 +20,9 @@ A task may carry an `mqtt` field instead of a `schedule`:
 
 - `topic` (required): MQTT topic, may include `+` / `#` wildcards.
 - `qos`: 0/1/2 (default 0).
-- `broker`: broker URL, using `mqtt://`, `mqtts://`, `ws://` or `wss://` (default `mqtt://localhost:1883`). Use `wss://` for a TLS WebSocket endpoint, for example `wss://mqtt.example.com:443/mqtt`.
-- `username` / `password`: optional auth copied from the saved broker.
+- `brokerId`: ID of a saved broker. The broker supplies the URL and credentials.
+  Legacy tasks that still store `broker` and credentials are migrated to `brokerId`
+  when read, by matching the stored URL to a saved broker.
 - `payloadTemplate`: prompt template with `{{payload}}`, `{{topic}}`, `{{payload.key}}` or nested paths.
 - `topicTemplate`: template for the topic value shown to the prompt.
 - `handleRetained`: whether to fire on retained messages (default false).
@@ -57,6 +58,13 @@ A task may carry an `mqtt` field instead of a `schedule`:
   volume mounted at the config projects directory.
 
 ## Decisions
+
+### Why tasks reference a broker by ID
+
+Tasks copy neither the URL nor the credentials. Editing a broker in Settings now
+changes where existing tasks connect, and removing one leaves them unable to
+subscribe, which is why removal disables the affected tasks. A legacy URL is
+only used during migration to find the matching saved broker.
 
 ### Why removing a broker disables its tasks instead of deleting them
 

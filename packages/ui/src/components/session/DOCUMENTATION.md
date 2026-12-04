@@ -128,11 +128,11 @@ own their contracts in `project-context/DOCUMENTATION.md` and
   mode. The list filters event tasks by the stored `mqtt` field, and the editor
   writes `mqtt` instead of a schedule.
 - The event broker picker lists only saved brokers and shows their names. The
-  saved broker URL, username, and password are copied into the task so a later
-  broker edit or removal does not change an existing task.
+  task stores the selected broker's ID; the server resolves its URL and
+  credentials when it subscribes.
 - Brokers are stored in `<data-dir>/mqtt-brokers.json` and cached in localStorage
   for offline reads. Removing a broker disables its tasks and marks them broken;
-  re-enabling one requires a saved broker with the task's URL. An open task
+  re-enabling one requires a saved broker with the task's ID. An open task
   dialog reloads when the broker list changes. A failed reload keeps the last
   known list instead of showing an empty one.
 - Event prompt and topic templates accept `{{payload}}`, `{{topic}}`,

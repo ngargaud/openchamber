@@ -39,7 +39,7 @@ export const MqttBrokerSelect: React.FC<{
     };
   }, []);
 
-  const matched = brokers.find((broker) => broker.url === value);
+  const matched = brokers.find((broker) => broker.id === value);
 
   return (
     <Select

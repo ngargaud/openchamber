@@ -125,6 +125,7 @@ import { createRunCheckCommand } from './lib/scheduled-tasks/run-check.js';
 import { createReadSessionDefaults, resolveSessionDefaults } from './lib/scheduled-tasks/session-defaults.js';
 import { createChatsScope } from './lib/scheduled-tasks/chats-scope.js';
 import { mqttClient } from './lib/mqtt/client.js';
+import { createMqttBrokerStore } from './lib/mqtt/broker-store.js';
 import { createMqttRuntimeBridge } from './lib/mqtt/runtime-bridge.js';
 import { createChatDirectoryCleanupRuntime } from './lib/chat-directories/runtime.js';
 import { createUnregisteredScheduledWorktreeBridge } from './lib/scheduled-tasks/worktree-bridge.js';
@@ -746,11 +747,14 @@ const movedUserDirs = await migrateLegacyUserDirs({
 });
 if (movedUserDirs.length > 0) console.log(`[data-dir] Copied ${movedUserDirs.join(', ')} into ${OPENCHAMBER_USER_CONFIG_ROOT}`);
 
+const mqttBrokerStore = createMqttBrokerStore({ fsPromises, path, dataDir: OPENCHAMBER_USER_CONFIG_ROOT });
+
 const { projectIdentityRuntime, projectConfigRuntime, projectContextRuntime, agentMemoryRuntime, storageIdOf, projectIdsSharingStorage, startProjectIdentities } = composeProjectStorage({
   dataDir: OPENCHAMBER_USER_CONFIG_ROOT,
   projectsDirPath: OPENCHAMBER_PROJECTS_CONFIG_DIR,
   onContextChanged: (projectId) => broadcastOpenChamberUiEvent({ type: 'openchamber:project-context-changed', properties: { projectId } }),
   adoptEnvironment: (source, target) => environmentStore.adoptProject(source, target),
+  mqttBrokerStore,
 });
 
 const isAgentMemoryEnabled = async () => {
@@ -1852,7 +1856,7 @@ const refreshOpenCodeAfterConfigChange: typeof openCodeLifecycleRuntime.refreshO
 const startHealthMonitoring = () => openCodeLifecycleRuntime.startHealthMonitoring(HEALTH_CHECK_INTERVAL);
 const scheduledChatsScope = createChatsScope(OPENCHAMBER_CHATS_DIR);
 const scheduledWorktreeBridge = createUnregisteredScheduledWorktreeBridge();
-const mqttRuntimeBridge = createMqttRuntimeBridge(console);
+const mqttRuntimeBridge = createMqttRuntimeBridge(console, mqttBrokerStore);
 const scheduledTasksRuntime = createScheduledTasksRuntime({
   isTrustedDirectory: openCodeTrust.isTrusted,
   projectConfigRuntime,

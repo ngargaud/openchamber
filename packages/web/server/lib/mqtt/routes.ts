@@ -18,7 +18,7 @@ type MqttTestBody = {
 type ScheduledTaskLike = {
   id: string;
   enabled: boolean;
-  mqtt?: { broker?: string } | undefined;
+  mqtt?: { brokerId?: string; broker?: string } | undefined;
   state?: Record<string, unknown> | undefined;
   [key: string]: unknown;
 };
@@ -87,7 +87,13 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
       return res.status(500).json({ ok: false, error: String(error) });
     }
 
+    const nextIDs = new Set(brokers.map((broker) => broker.id.trim()).filter(Boolean));
     const nextUrls = new Set(brokers.map((broker) => broker.url.trim()).filter(Boolean));
+    const removedIDs = new Set(
+      previous
+        .map((broker) => broker.id.trim())
+        .filter((id) => id && !nextIDs.has(id)),
+    );
     const removedUrls = new Set(
       previous
         .map((broker) => broker.url.trim())
@@ -100,7 +106,7 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
       return res.status(500).json({ ok: false, error: String(error) });
     }
 
-    if (removedUrls.size > 0 && dependencies.projectConfigRuntime && dependencies.readSettingsFromDiskMigrated && dependencies.sanitizeProjects) {
+    if ((removedIDs.size > 0 || removedUrls.size > 0) && dependencies.projectConfigRuntime && dependencies.readSettingsFromDiskMigrated && dependencies.sanitizeProjects) {
       try {
         const settings = await dependencies.readSettingsFromDiskMigrated();
         const projects = dependencies.sanitizeProjects(settings?.projects || []);
@@ -112,8 +118,10 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
             const tasks = await dependencies.projectConfigRuntime.listScheduledTasks(projectID);
             let changed = false;
             for (const task of tasks) {
+              const brokerID = asNonEmptyString(task.mqtt?.brokerId);
               const brokerUrl = asNonEmptyString(task.mqtt?.broker);
-              if (!task.mqtt || !brokerUrl || !removedUrls.has(brokerUrl)) continue;
+              const removed = brokerID ? removedIDs.has(brokerID) : Boolean(brokerUrl && removedUrls.has(brokerUrl));
+              if (!task.mqtt || !removed) continue;
               if (task.enabled === false && task.state?.lastError === MQTT_BROKER_REMOVED_ERROR) continue;
               await dependencies.projectConfigRuntime.upsertScheduledTask(projectID, {
                 ...task,
@@ -140,6 +148,7 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
         }
         if (disabledCount > 0) {
           console.info('[MQTT] disabled tasks for removed brokers', {
+            brokerIds: [...removedIDs],
             brokers: [...removedUrls],
             tasks: disabledCount,
           });

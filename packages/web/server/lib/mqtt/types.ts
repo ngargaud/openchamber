@@ -37,6 +37,7 @@ export type MqttClientApi = {
 export type MqttTaskConfig = {
   topic: string;
   qos?: MqttQos | undefined;
+  brokerId?: string | undefined;
   broker?: string | undefined;
   username?: string | undefined;
   password?: string | undefined;
