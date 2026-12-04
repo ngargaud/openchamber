@@ -56,6 +56,7 @@ import { registerAppearanceRoutes } from '../appearance/routes.js';
 import { registerScheduledTaskRoutes } from '../scheduled-tasks/routes.js';
 import { registerMqttRoutes } from '../mqtt/routes.js';
 import { createMqttBrokerStore } from '../mqtt/broker-store.js';
+import { createProjectIdFromPath } from '../projects/project-id.js';
 import { fillScheduledWorktreeBridge } from '../scheduled-tasks/worktree-bridge.js';
 import { shareWorktreeCreation } from '../node-self/satellite.js';
 import { configureSatelliteCredentials } from '../nodes/satellites-git.js';
@@ -463,6 +464,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       mqttBrokerStore,
       readSettingsFromDiskMigrated,
       sanitizeProjects,
+      chatsScopeID: createProjectIdFromPath(managedChatsRoot),
       projectConfigRuntime,
       scheduledTasksRuntime,
     });
