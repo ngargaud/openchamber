@@ -123,6 +123,7 @@ import { createRunCheckCommand } from './lib/scheduled-tasks/run-check.js';
 import { createReadSessionDefaults, resolveSessionDefaults } from './lib/scheduled-tasks/session-defaults.js';
 import { createChatsScope } from './lib/scheduled-tasks/chats-scope.js';
 import { mqttClient } from './lib/mqtt/client.js';
+import { createMqttBrokerStore } from './lib/mqtt/broker-store.js';
 import { createMqttRuntimeBridge } from './lib/mqtt/runtime-bridge.js';
 import { createChatDirectoryCleanupRuntime } from './lib/chat-directories/runtime.js';
 import { createUnregisteredScheduledWorktreeBridge } from './lib/scheduled-tasks/worktree-bridge.js';
@@ -748,11 +749,14 @@ if (movedUserDirs.length > 0) {
   console.log(`[data-dir] Copied ${movedUserDirs.join(', ')} into ${OPENCHAMBER_USER_CONFIG_ROOT}`);
 }
 
+const mqttBrokerStore = createMqttBrokerStore({ fsPromises, path, dataDir: OPENCHAMBER_USER_CONFIG_ROOT });
+
 const projectConfigRuntime = createProjectConfigRuntime({
   fsPromises,
   path,
   projectsDirPath: OPENCHAMBER_PROJECTS_CONFIG_DIR,
   switchNotesTodosStorage: (projectId, change) => projectContextRuntime.switchNotesTodosStorage(projectId, change),
+  mqttBrokerStore,
 });
 
 const projectContextRuntime = createProjectContextRuntime({
@@ -1915,7 +1919,7 @@ const startHealthMonitoring = () => openCodeLifecycleRuntime.startHealthMonitori
 const triggerHealthCheck = () => openCodeLifecycleRuntime.triggerHealthCheck();
 const scheduledChatsScope = createChatsScope(OPENCHAMBER_CHATS_DIR);
 const scheduledWorktreeBridge = createUnregisteredScheduledWorktreeBridge();
-const mqttRuntimeBridge = createMqttRuntimeBridge(console);
+const mqttRuntimeBridge = createMqttRuntimeBridge(console, mqttBrokerStore);
 const scheduledTasksRuntime = createScheduledTasksRuntime({
   projectConfigRuntime,
   runCheckCommand: createRunCheckCommand({

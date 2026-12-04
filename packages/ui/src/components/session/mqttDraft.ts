@@ -5,7 +5,7 @@ export const applyDefaultMqttBroker = async (
   draft: ScheduledTaskDraft,
   mode: 'scheduled' | 'event',
 ): Promise<ScheduledTaskDraft> => {
-  if (mode !== 'event' || draft.mqtt.broker.trim()) return draft;
+  if (mode !== 'event' || draft.mqtt.brokerId.trim()) return draft;
   let brokers: Awaited<ReturnType<typeof readMqttBrokers>> = [];
   try {
     brokers = await readMqttBrokers();
@@ -18,9 +18,7 @@ export const applyDefaultMqttBroker = async (
     ...draft,
     mqtt: {
       ...draft.mqtt,
-      broker: first.url,
-      username: first.username,
-      password: first.password,
+      brokerId: first.id,
     },
   };
 };

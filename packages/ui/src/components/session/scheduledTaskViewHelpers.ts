@@ -14,6 +14,6 @@ export const formatTaskSummary = (task: ScheduledTask, t: Translation): string =
   if (!task.mqtt) return formatSchedule(task.schedule, t);
   return t('sessions.scheduledTasks.dialog.mqttSummary', {
     topic: task.mqtt.topic || '—',
-    broker: task.mqtt.broker || '',
+    broker: task.mqtt.brokerId || task.mqtt.broker || '',
   });
 };

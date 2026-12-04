@@ -34,11 +34,11 @@ export const MqttTriggerFields: React.FC<{
     <div className="flex flex-col gap-1">
       <FieldLabel>{t('sessions.scheduledTasks.editor.mqtt.broker.label')}</FieldLabel>
       <MqttBrokerSelect
-        value={draft.mqtt.broker}
+        value={draft.mqtt.brokerId}
         t={t}
         onSelect={(broker) => setDraft((prev) => ({
           ...prev,
-          mqtt: { ...prev.mqtt, broker: broker.url, username: broker.username, password: broker.password },
+          mqtt: { ...prev.mqtt, brokerId: broker.id },
         }))}
       />
     </div>

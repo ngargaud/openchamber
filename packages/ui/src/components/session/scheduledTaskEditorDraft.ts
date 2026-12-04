@@ -22,9 +22,7 @@ export type ScheduledTaskDraft = {
   mqtt: {
     topic: string;
     qos: 0 | 1 | 2;
-    broker: string;
-    username: string;
-    password: string;
+    brokerId: string;
     payloadTemplate: string;
     topicTemplate: string;
     handleRetained: boolean;
@@ -93,9 +91,7 @@ export const toDraft = (
       mqtt: {
         topic: '',
         qos: 0,
-        broker: '',
-        username: '',
-        password: '',
+        brokerId: '',
         payloadTemplate: '',
         topicTemplate: '',
         handleRetained: false,
@@ -148,9 +144,7 @@ export const toDraft = (
     mqtt: {
       topic: task.mqtt?.topic || '',
       qos: (task.mqtt?.qos === 1 || task.mqtt?.qos === 2) ? task.mqtt.qos : 0,
-      broker: task.mqtt?.broker || '',
-      username: task.mqtt?.username || '',
-      password: task.mqtt?.password || '',
+      brokerId: task.mqtt?.brokerId || '',
       payloadTemplate: task.mqtt?.payloadTemplate || '',
       topicTemplate: task.mqtt?.topicTemplate || '',
       handleRetained: task.mqtt?.handleRetained === true,
@@ -240,9 +234,7 @@ const buildMqttPayload = (draft: ScheduledTaskDraft): NonNullable<ScheduledTask[
     handleRetained: draft.mqtt.handleRetained,
     dedup: true,
   };
-  if (draft.mqtt.broker.trim()) mqtt.broker = draft.mqtt.broker.trim();
-  if (draft.mqtt.username.trim()) mqtt.username = draft.mqtt.username.trim();
-  if (draft.mqtt.password) mqtt.password = draft.mqtt.password;
+  if (draft.mqtt.brokerId.trim()) mqtt.brokerId = draft.mqtt.brokerId.trim();
   if (draft.mqtt.payloadTemplate.trim()) mqtt.payloadTemplate = draft.mqtt.payloadTemplate.trim();
   if (draft.mqtt.topicTemplate.trim()) mqtt.topicTemplate = draft.mqtt.topicTemplate.trim();
   if (draft.mqtt.minIntervalMs > 0) mqtt.minIntervalMs = draft.mqtt.minIntervalMs;

@@ -56,6 +56,7 @@ export interface ProjectConfigDependencies {
   projectsDirPath: string;
   createTaskID?: () => string;
   switchNotesTodosStorage?: (projectID: string, change: StorageSwitch) => Promise<void>;
+  mqttBrokerStore?: Pick<import('../mqtt/broker-store.js').MqttBrokerStore, 'readBrokers'> | null;
 }
 
 interface NormalizeTaskOptions {
@@ -64,6 +65,7 @@ interface NormalizeTaskOptions {
   existingTask: ScheduledTask | null | undefined;
   allowCreate: boolean;
   refreshUpdatedAt?: boolean;
+  brokerIDForURL?: ((brokerURL: string) => string | undefined) | undefined;
 }
 
 interface StoredProjectTasks {
@@ -304,9 +306,18 @@ const normalizeTaskForStorage = (value: JsonValue | ScheduledTaskInput, options:
   const hasMqtt = !toSchedule && (mqttProvided || Boolean(existingTask?.mqtt));
   const schedule = toMqtt ? null : normalizeSchedule(value.schedule, existingTask?.schedule);
   if (!schedule && !hasMqtt) throw new Error('schedule is required');
+  const mqttInput = (() => {
+    const raw = mqttProvided ? value.mqtt : undefined;
+    if (!raw || typeof raw !== 'object') return raw;
+    const record = raw as Record<string, unknown>;
+    if (typeof record.brokerId === 'string' && record.brokerId.trim()) return raw;
+    const brokerURL = asNonEmptyString(record.broker);
+    const brokerID = brokerURL ? options.brokerIDForURL?.(brokerURL) : undefined;
+    return brokerID ? { ...record, brokerId: brokerID } : raw;
+  })();
   const mqtt = toSchedule
     ? undefined
-    : normalizeMqttTrigger(value.mqtt, existingTask?.mqtt);
+    : normalizeMqttTrigger(mqttInput, existingTask?.mqtt);
   const targetSessionId = asNonEmptyString(value.targetSessionId);
   if (value.targetSessionId != null && value.targetSessionId !== '' && !targetSessionId) throw new Error('targetSessionId is invalid');
   if (targetSessionId && !/^[A-Za-z0-9_-]{4,128}$/.test(targetSessionId)) throw new Error('targetSessionId is invalid');
@@ -365,7 +376,14 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     projectsDirPath,
     createTaskID,
     switchNotesTodosStorage,
+    mqttBrokerStore = null,
   } = deps;
+
+  const brokerIDForURL = async (): Promise<((brokerURL: string) => string | undefined) | undefined> => {
+    if (!mqttBrokerStore) return undefined;
+    const brokers = await mqttBrokerStore.readBrokers();
+    return (brokerURL) => brokers.find((broker) => broker.url === brokerURL)?.id;
+  };
 
   const taskIDFactory = isTaskFactory(createTaskID)
     ? createTaskID
@@ -529,6 +547,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     const parsed = await readRawProjectConfigFromDisk(projectID);
     const tasksRaw = isJsonArray(parsed.scheduledTasks) ? parsed.scheduledTasks : [];
     const now = Date.now();
+    const resolveBrokerID = await brokerIDForURL();
     const scheduledTasks: ScheduledTask[] = [];
     const rawTasksByID = new Map<string, JsonValue>();
     for (const task of tasksRaw) {
@@ -539,6 +558,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
           existingTask: null,
           allowCreate: true,
           refreshUpdatedAt: false,
+          brokerIDForURL: resolveBrokerID,
         });
         scheduledTasks.push(normalized);
         rawTasksByID.set(normalized.id, task);
@@ -637,6 +657,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
         createId: taskIDFactory,
         existingTask,
         allowCreate: true,
+        brokerIDForURL: await brokerIDForURL(),
       });
       normalizedTask.state.waitingForFolder = existingTask?.state.waitingForFolder;
 
