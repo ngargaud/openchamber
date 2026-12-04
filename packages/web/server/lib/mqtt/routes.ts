@@ -28,6 +28,7 @@ type MqttRouteDependencies = {
   mqttBrokerStore?: MqttBrokerStore | null;
   readSettingsFromDiskMigrated?: () => Promise<{ projects?: unknown } | null>;
   sanitizeProjects?: (projects: unknown) => Array<{ id: string }>;
+  chatsScopeID?: string | null;
   projectConfigRuntime?: {
     listScheduledTasks: (projectID: string) => Promise<ScheduledTaskLike[]>;
     upsertScheduledTask: (projectID: string, task: Record<string, unknown>) => Promise<unknown>;
@@ -103,15 +104,18 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
       try {
         const settings = await dependencies.readSettingsFromDiskMigrated();
         const projects = dependencies.sanitizeProjects(settings?.projects || []);
-        for (const project of projects) {
+        const scopeIDs = new Set(projects.map((project) => project.id));
+        if (dependencies.chatsScopeID) scopeIDs.add(dependencies.chatsScopeID);
+        let disabledCount = 0;
+        for (const projectID of scopeIDs) {
           try {
-            const tasks = await dependencies.projectConfigRuntime.listScheduledTasks(project.id);
+            const tasks = await dependencies.projectConfigRuntime.listScheduledTasks(projectID);
             let changed = false;
             for (const task of tasks) {
               const brokerUrl = asNonEmptyString(task.mqtt?.broker);
               if (!task.mqtt || !brokerUrl || !removedUrls.has(brokerUrl)) continue;
               if (task.enabled === false && task.state?.lastError === MQTT_BROKER_REMOVED_ERROR) continue;
-              await dependencies.projectConfigRuntime.upsertScheduledTask(project.id, {
+              await dependencies.projectConfigRuntime.upsertScheduledTask(projectID, {
                 ...task,
                 enabled: false,
                 state: {
@@ -122,16 +126,23 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
                 },
               });
               changed = true;
+              disabledCount += 1;
             }
             if (changed && dependencies.scheduledTasksRuntime) {
-              await dependencies.scheduledTasksRuntime.syncProject(project.id);
+              await dependencies.scheduledTasksRuntime.syncProject(projectID);
             }
           } catch (error) {
             console.warn('[MQTT] failed to disable tasks for removed broker', {
-              projectId: project.id,
+              projectId: projectID,
               error: error instanceof Error ? error.message : String(error),
             });
           }
+        }
+        if (disabledCount > 0) {
+          console.info('[MQTT] disabled tasks for removed brokers', {
+            brokers: [...removedUrls],
+            tasks: disabledCount,
+          });
         }
       } catch (error) {
         console.warn('[MQTT] failed to disable tasks for removed brokers', {

@@ -130,8 +130,9 @@ own their contracts in `project-context/DOCUMENTATION.md` and
   broker edit or removal does not change an existing task.
 - Brokers are stored in `<data-dir>/mqtt-brokers.json` and cached in localStorage
   for offline reads. Removing a broker disables its tasks and marks them broken;
-  re-enabling one requires a saved broker with the task's URL. A failed task
-  reload keeps the last known list instead of showing an empty one.
+  re-enabling one requires a saved broker with the task's URL. An open task
+  dialog reloads when the broker list changes. A failed reload keeps the last
+  known list instead of showing an empty one.
 - Event prompt and topic templates accept `{{payload}}`, `{{topic}}`,
   `{{payload.key}}`, and nested paths. Event editor copy uses event-specific
   title, description, and task-name placeholder.
