@@ -339,11 +339,14 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
     if (!projectID) {
       return;
     }
-    if (enabled && task.mqtt?.broker) {
+    if (enabled && (task.mqtt?.brokerId || task.mqtt?.broker)) {
       try {
         const { readMqttBrokers } = await import('@/lib/mqttBrokers');
         const brokers = await readMqttBrokers();
-        const brokerKnown = brokers.some((broker) => broker.url.trim() === task.mqtt?.broker?.trim());
+        const brokerID = task.mqtt?.brokerId;
+        const brokerKnown = brokerID
+          ? brokers.some((broker) => broker.id === brokerID)
+          : brokers.some((broker) => broker.url.trim() === task.mqtt?.broker?.trim());
         if (!brokerKnown) {
           toast.error(t('sessions.scheduledTasks.dialog.brokerRemoved'));
           return;

@@ -123,6 +123,8 @@ export type ScheduledTaskState = {
 export type ScheduledTaskMqttTrigger = {
   topic: string;
   qos: 0 | 1 | 2;
+  brokerId?: string;
+  // Legacy fields, read for migration only. New tasks reference a saved broker by ID.
   broker?: string;
   username?: string;
   password?: string;

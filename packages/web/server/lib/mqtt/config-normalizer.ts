@@ -7,6 +7,7 @@ const MAX_TASK_PROMPT_LENGTH = 20_000;
 const mqttSchema = z.object({
   topic: z.string().optional(),
   qos: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+  brokerId: z.string().optional(),
   broker: z.string().optional(),
   username: z.string().optional(),
   password: z.string().optional(),
@@ -45,15 +46,11 @@ export const normalizeMqttTrigger = (
     handleRetained: data.handleRetained === true,
     dedup: data.dedup === false ? false : true,
   };
-  const broker = trimmed(data.broker);
-  const username = trimmed(data.username);
-  const password = data.password;
+  const brokerId = trimmed(data.brokerId);
+  if (brokerId) result.brokerId = brokerId;
   const payloadTemplate = clampLength(trimmed(data.payloadTemplate) ?? '', MAX_TASK_PROMPT_LENGTH);
   const topicTemplate = clampLength(trimmed(data.topicTemplate) ?? '', MAX_TASK_PROMPT_LENGTH);
   const minIntervalMs = data.minIntervalMs === undefined ? undefined : Math.floor(data.minIntervalMs);
-  if (broker) result.broker = broker;
-  if (username) result.username = username;
-  if (password) result.password = password;
   if (payloadTemplate) result.payloadTemplate = payloadTemplate;
   if (topicTemplate) result.topicTemplate = topicTemplate;
   if (minIntervalMs !== undefined) result.minIntervalMs = minIntervalMs;

@@ -16,11 +16,12 @@ interface ProjectStorage {
   startProjectIdentities: (readProjects: () => Promise<IdentityProject[]>) => Promise<void>;
 }
 
-export const composeProjectStorage = ({ dataDir, projectsDirPath, onContextChanged, adoptEnvironment }: {
+export const composeProjectStorage = ({ dataDir, projectsDirPath, onContextChanged, adoptEnvironment, mqttBrokerStore = null }: {
   dataDir: string;
   projectsDirPath: string;
   onContextChanged: (projectId: string) => void;
   adoptEnvironment: (source: string, target: string) => Promise<void>;
+  mqttBrokerStore?: import('../mqtt/broker-store.js').MqttBrokerStore | null;
 }): ProjectStorage => {
   const projectIdentityRuntime = createNodeProjectIdentityRuntime({
     registryFilePath: path.join(dataDir, 'project-identities.json'),
@@ -44,6 +45,7 @@ export const composeProjectStorage = ({ dataDir, projectsDirPath, onContextChang
     projectsDirPath,
     switchNotesTodosStorage: (projectId, change) => projectContextRuntime.switchNotesTodosStorage(projectId, change),
     storageIdOf,
+    mqttBrokerStore,
   });
   const projectContextRuntime = createProjectContextRuntime({
     fsPromises,

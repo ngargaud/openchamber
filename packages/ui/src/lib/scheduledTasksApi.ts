@@ -24,6 +24,7 @@ export type ScheduledTask = {
   mqtt?: {
     topic: string;
     qos?: 0 | 1 | 2;
+    brokerId?: string;
     broker?: string;
     username?: string;
     password?: string;

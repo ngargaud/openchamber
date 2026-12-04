@@ -2,6 +2,7 @@ import { mqttClient } from './client.js';
 import { createMqttTriggerManager } from './trigger-manager.js';
 import type { MqttLogger, MqttTasksRuntime } from './types.js';
 import type { MqttTriggerManager } from './trigger-manager.js';
+import type { MqttBrokerStore } from './broker-store.js';
 
 export type MqttRuntimeBridge = {
   initialize: (scheduledTasksRuntime: MqttTasksRuntime) => void;
@@ -9,13 +10,13 @@ export type MqttRuntimeBridge = {
   reconcile: () => void;
 };
 
-export const createMqttRuntimeBridge = (logger: MqttLogger): MqttRuntimeBridge => {
+export const createMqttRuntimeBridge = (logger: MqttLogger, mqttBrokerStore: Pick<MqttBrokerStore, 'readBrokers'> | null = null): MqttRuntimeBridge => {
   let manager: MqttTriggerManager | null = null;
 
   return {
     initialize: (scheduledTasksRuntime) => {
       try {
-        manager = createMqttTriggerManager({ mqttClient, scheduledTasksRuntime, logger });
+        manager = createMqttTriggerManager({ mqttClient, scheduledTasksRuntime, logger, mqttBrokerStore });
       } catch (error) {
         logger.warn('[mqtt-triggers] failed to initialize:', String(error));
       }
