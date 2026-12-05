@@ -1261,6 +1261,14 @@ that deletes the tunnels the page never read.
 - The phone's workspace tabs are device-local and keep at least one visible tab. A Settings page's plain title remains a screen-reader and focus target when the phone header already names it.
 - The floating Settings close button reserves clearance in the content scrollbar so scrollbar interaction remains reachable.
 
+### MQTT brokers
+
+`mqtt/` owns the saved-broker list. Add, Edit and Delete write through
+`/api/openchamber/mqtt/brokers`; editing keeps the broker's ID so event tasks
+linked to it stay linked when its URL or credentials change. Delete asks for
+confirmation first because removing a broker disables those tasks and they need
+a saved broker to be re-enabled.
+
 ### Why Jev has a dedicated page and not an OpenCode provider editor
 
 Jev answers OpenChamber classification requests and the server owns its selection and keys. A dedicated Gemini key enables Jev without enabling Gemini chat models.
