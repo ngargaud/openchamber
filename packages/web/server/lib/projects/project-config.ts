@@ -5,6 +5,7 @@ import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
 import { readProcessInstance } from '../scheduled-tasks/process-instance.js';
 import { normalizeMqttTrigger } from '../mqtt/config-normalizer.js';
+import { MQTT_BROKER_REMOVED_ERROR } from '../mqtt/types.js';
 import { asNonEmptyString, isBoolean, isRecord, isString } from '../shared/object-guards.js';
 import type { promises as fsPromises } from 'node:fs';
 import type { PlatformPath } from 'node:path';
@@ -394,6 +395,12 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     return (brokerURL) => brokers.find((broker) => broker.url === brokerURL)?.id;
   };
 
+  const savedBrokerIDs = async (): Promise<Set<string>> => {
+    if (!mqttBrokerStore) return new Set();
+    const brokers = await mqttBrokerStore.readBrokers();
+    return new Set(brokers.map((broker) => broker.id));
+  };
+
   const taskIDFactory = isTaskFactory(createTaskID)
     ? createTaskID
     : (() => {
@@ -577,6 +584,13 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
       });
       keepServerOwnedState(normalizedTask.state, existingTask?.state);
       taskSync.assignOwnership(normalizedTask, existingTask, options?.localRunState);
+
+      const nextBrokerID = normalizedTask.mqtt?.brokerId;
+      const savedIDs = nextBrokerID ? await savedBrokerIDs() : new Set<string>();
+      if (existingTask?.state?.lastError === MQTT_BROKER_REMOVED_ERROR && nextBrokerID && savedIDs.has(nextBrokerID)) {
+        normalizedTask.enabled = true;
+        normalizedTask.state = { ...normalizedTask.state, lastError: undefined, lastStatus: 'idle' };
+      }
 
       const nextTasks = current.scheduledTasks.slice();
       const created = !existingTask;
