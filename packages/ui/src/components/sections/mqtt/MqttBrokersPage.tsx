@@ -12,6 +12,7 @@ import { generateUuid } from '@/lib/uuid';
 export function MqttBrokersPage() {
   const { t } = useI18n();
   const [brokers, setBrokers] = React.useState<MqttBroker[]>([]);
+  const [editingID, setEditingID] = React.useState<string | null>(null);
   const [name, setName] = React.useState('');
   const [url, setUrl] = React.useState('mqtt://localhost:1883');
   const [username, setUsername] = React.useState('');
@@ -30,6 +31,13 @@ export function MqttBrokersPage() {
     })();
     return () => { cancelled = true; };
   }, []);
+  const resetForm = () => {
+    setEditingID(null);
+    setName('');
+    setUrl('mqtt://localhost:1883');
+    setUsername('');
+    setPassword('');
+  };
   const testConnection = async () => {
     if (!url.trim()) { toast.error(t('settings.mqtt.toast.urlRequired')); return; }
     setTesting(true);
@@ -52,17 +60,35 @@ export function MqttBrokersPage() {
     }
   };
 
-  const add = async () => {
+  const save = async () => {
     if (!url.trim()) { toast.error(t('settings.mqtt.toast.urlRequired')); return; }
-    const next = [...brokers, { id: generateUuid(), name: name.trim() || url.trim(), url: url.trim(), username: username.trim(), password }];
+    const entry: MqttBroker = {
+      id: editingID ?? generateUuid(),
+      name: name.trim() || url.trim(),
+      url: url.trim(),
+      username: username.trim(),
+      password,
+    };
+    const next = editingID
+      ? brokers.map((broker) => (broker.id === editingID ? entry : broker))
+      : [...brokers, entry];
     setBrokers(next);
     await writeMqttBrokers(next);
-    setName(''); setUrl('mqtt://localhost:1883'); setUsername(''); setPassword('');
+    resetForm();
     toast.success(t('settings.mqtt.toast.saved'));
   };
 
+  const startEdit = (broker: MqttBroker) => {
+    setEditingID(broker.id);
+    setName(broker.name);
+    setUrl(broker.url);
+    setUsername(broker.username);
+    setPassword(broker.password);
+  };
+
   const remove = async (id: string) => {
-    const next = brokers.filter((b) => b.id !== id);
+    if (editingID === id) resetForm();
+    const next = brokers.filter((broker) => broker.id !== id);
     setBrokers(next);
     await writeMqttBrokers(next);
   };
@@ -74,19 +100,22 @@ export function MqttBrokersPage() {
           <p className="typography-meta text-muted-foreground">{t('settings.mqtt.empty')}</p>
         ) : (
           <div className="flex flex-col gap-2">
-            {brokers.map((b) => (
-              <div key={b.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+            {brokers.map((broker) => (
+              <div key={broker.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
                 <div className="flex flex-col">
-                  <span className="typography-meta font-medium">{b.name}</span>
-                  <span className="typography-micro text-muted-foreground">{b.url}</span>
+                  <span className="typography-meta font-medium">{broker.name}</span>
+                  <span className="typography-micro text-muted-foreground">{broker.url}</span>
                 </div>
-                <Button type="button" variant="ghost" size="xs" onClick={() => remove(b.id)}>{t('common.delete')}</Button>
+                <div className="flex gap-1">
+                  <Button type="button" variant="ghost" size="xs" onClick={() => startEdit(broker)}>{t('settings.mqtt.action.edit')}</Button>
+                  <Button type="button" variant="ghost" size="xs" onClick={() => remove(broker.id)}>{t('common.delete')}</Button>
+                </div>
               </div>
             ))}
           </div>
         )}
       </SettingsSection>
-      <SettingsSection title={t('settings.mqtt.section.add')}>
+      <SettingsSection title={editingID ? t('settings.mqtt.section.edit') : t('settings.mqtt.section.add')}>
         <div className="flex flex-col gap-2">
           <Input placeholder={t('settings.mqtt.field.name')} value={name} onChange={(e) => setName(e.target.value)} />
           <Input placeholder={t('settings.mqtt.field.url')} value={url} onChange={(e) => setUrl(e.target.value)} />
@@ -95,7 +124,8 @@ export function MqttBrokersPage() {
           <Input placeholder={t('settings.mqtt.field.password')} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={testConnection} disabled={testing}>{testing ? t('settings.mqtt.action.testing') : t('settings.mqtt.action.test')}</Button>
-            <Button type="button" onClick={add}>{t('settings.mqtt.action.add')}</Button>
+            <Button type="button" onClick={save}>{editingID ? t('settings.mqtt.action.update') : t('settings.mqtt.action.add')}</Button>
+            {editingID ? <Button type="button" variant="outline" onClick={resetForm}>{t('settings.mqtt.action.cancel')}</Button> : null}
           </div>
         </div>
       </SettingsSection>
