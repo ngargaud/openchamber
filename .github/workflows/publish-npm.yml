@@ -109,8 +109,19 @@ jobs:
             if (pkg.version !== process.env.VERSION) throw new Error(`Unexpected package version: ${pkg.version}`);
             const sdk = pkg.dependencies?.["@openchamber/sdk"];
             if (!sdk || sdk === "workspace:*") throw new Error(`Unresolved SDK dependency: ${sdk}`);
+            // The patched zod and bun-pty reach users only through
+            // bundleDependencies; the tarball must carry them whole.
+            const entries = new Set(execFileSync("tar", ["-tf", tarball], { encoding: "utf8" }).split("\n"));
+            for (const file of ["package/node_modules/zod/index.js", "package/node_modules/zod/package.json", "package/node_modules/bun-pty/package.json"]) {
+              if (!entries.has(file)) throw new Error(`Missing bundled dependency file in ${tarball}: ${file}`);
+            }
             console.log(`Checked ${tarball}: ${pkg.name}@${pkg.version}`);
           '
+
+      # bun-patches/ reach users only through bundleDependencies.
+      - name: Check patched dependencies in an install of the tarball
+        working-directory: packages/web
+        run: bun run check:packed-install
 
       - name: Install package from tarball (smoke test)
         shell: bash
@@ -119,8 +130,18 @@ jobs:
           tarball=$(ls *.tgz | head -1)
           npm install -g "./$tarball"
           openchamber --version
-          # Verify the CLI binary resolves all runtime dependencies
-          node -e "require.resolve('@clack/prompts', { paths: [require('path').dirname(require.resolve('@ngargaud/openchamber-web/package.json'))] })" 2>/dev/null || true
+          # --version never loads the server entry. 2.9.0-event.1 passed it
+          # and then crashed at startup because the bundled zod had no code
+          # files, so import the module the crash came from.
+          node --input-type=module <<'EOF'
+          const { execFileSync } = await import('node:child_process');
+          const { join } = await import('node:path');
+          const { pathToFileURL } = await import('node:url');
+          const root = execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim();
+          const entry = join(root, '@ngargaud/openchamber-web', 'build/server/lib/enterprise-mode.js');
+          await import(pathToFileURL(entry).href);
+          console.log('Installed server entry resolves its imports');
+          EOF
           npm uninstall -g @ngargaud/openchamber-web
           echo "Install smoke test passed"
 
@@ -131,7 +152,14 @@ jobs:
       - name: Stage package on npm
         if: ${{ github.event.inputs.dry_run != 'true' }}
         working-directory: packages/web
-        run: npm stage publish --access public --tag "$DIST_TAG"
+        run: |
+          # Stage the tarball that passed the checks and smoke test above.
+          # Staging without a spec repacks the directory with npm's packer;
+          # that repack shipped 2.9.0-event.1's bundled zod without any of
+          # its code files, crashing installs at startup with
+          # ERR_MODULE_NOT_FOUND.
+          tarball=$(ls *.tgz | head -1)
+          npm stage publish "./$tarball" --access public --tag "$DIST_TAG"
         env:
           DIST_TAG: ${{ steps.version.outputs.dist_tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
