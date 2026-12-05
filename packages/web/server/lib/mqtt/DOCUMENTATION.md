@@ -69,11 +69,12 @@ only used during migration to find the matching saved broker.
 
 ### Why removing a broker disables its tasks instead of deleting them
 
-The task keeps its prompt, targeting, and trigger settings so selecting another
-saved broker is enough to re-enable it. Deleting would lose that configuration,
-and leaving it enabled would keep a subscription to a broker the user removed.
-The broker write is committed first; per-project failures are logged so one bad
-project cannot block the others or report a failed removal after the file changed.
+The task keeps its prompt, targeting, and trigger settings so saving it with a
+saved broker re-enables it. Deleting would lose that configuration, and leaving
+it enabled would keep a subscription to a broker the user removed. The broker
+write is committed first; per-project failures are logged so one bad project
+cannot block the others or report a failed removal after the file changed.
+Deleting a broker in Settings asks for confirmation because it disables tasks.
 
 ### Why the scheduler owns execution
 
