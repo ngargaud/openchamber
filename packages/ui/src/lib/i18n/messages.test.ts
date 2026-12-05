@@ -239,8 +239,4 @@ describe('i18n dictionaries', () => {
       }
     }
   });
-
-      }
-    }
-  });
 });
