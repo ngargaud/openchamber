@@ -47,6 +47,9 @@ const installers = {
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const manifest = readJson(path.join(webRoot, 'package.json'));
+// The publish workflow renames this package before packing it, so the install
+// directory has to follow the manifest's name instead of a hardcoded one.
+const installPath = manifest.name.split('/');
 const patched = Object.keys(readJson(path.join(webRoot, '..', '..', 'package.json')).patchedDependencies ?? {})
   .map((key) => key.slice(0, key.lastIndexOf('@')));
 const unbundled = patched.filter((name) => manifest.dependencies[name] && !manifest.bundleDependencies?.includes(name));
@@ -60,10 +63,13 @@ try {
     fs.mkdirSync(project);
     fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({ private: true, overrides: { '@openchamber/sdk': `file:${sdkTarball}` } }));
     run(...command(webTarball), project);
-    const installed = path.join(project, 'node_modules', '@openchamber', 'web');
+    const installed = path.join(project, 'node_modules', ...installPath);
+    if (!fs.existsSync(path.join(installed, 'package.json'))) {
+      throw new Error(`${installer} did not install ${manifest.name} at ${installed}`);
+    }
     for (const name of manifest.bundleDependencies ?? []) {
       if (!fs.existsSync(path.join(installed, 'node_modules', name, 'package.json'))) {
-        failures.push(`${installer}: ${name} is not in the tarball packed by bun ${run('bun', ['--version'], webRoot).trim()}; bun 1.4.2 leaves symlinked bundleDependencies out`);
+        failures.push(`${installer}: ${name} is not installed inside ${manifest.name}; bun ${run('bun', ['--version'], webRoot).trim()} left a symlinked bundleDependency out of the tarball`);
       }
     }
     for (const [name, [checkCommand, args]] of Object.entries(checksFromInstalledPackage)) {
