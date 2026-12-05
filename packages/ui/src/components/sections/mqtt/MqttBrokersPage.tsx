@@ -2,6 +2,7 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useI18n } from '@/lib/i18n';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
 import { SettingsSection } from '@/components/sections/shared/SettingsSection';
@@ -11,6 +12,7 @@ import { generateUuid } from '@/lib/uuid';
 
 export function MqttBrokersPage() {
   const { t } = useI18n();
+  const { confirm, dialog } = useConfirmDialog();
   const [brokers, setBrokers] = React.useState<MqttBroker[]>([]);
   const [editingID, setEditingID] = React.useState<string | null>(null);
   const [name, setName] = React.useState('');
@@ -86,49 +88,59 @@ export function MqttBrokersPage() {
     setPassword(broker.password);
   };
 
-  const remove = async (id: string) => {
-    if (editingID === id) resetForm();
-    const next = brokers.filter((broker) => broker.id !== id);
+  const remove = async (broker: MqttBroker) => {
+    const confirmed = await confirm({
+      title: t('settings.mqtt.confirm.deleteTitle'),
+      message: t('settings.mqtt.confirm.deleteMessage', { name: broker.name }),
+      action: t('settings.mqtt.confirm.deleteAction'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    if (editingID === broker.id) resetForm();
+    const next = brokers.filter((entry) => entry.id !== broker.id);
     setBrokers(next);
     await writeMqttBrokers(next);
   };
 
   return (
-    <SettingsPageLayout title={t('settings.mqtt.title')} description={t('settings.mqtt.description')}>
-      <SettingsSection title={t('settings.mqtt.section.saved')}>
-        {brokers.length === 0 ? (
-          <p className="typography-meta text-muted-foreground">{t('settings.mqtt.empty')}</p>
-        ) : (
+    <>
+      <SettingsPageLayout title={t('settings.mqtt.title')} description={t('settings.mqtt.description')}>
+        <SettingsSection title={t('settings.mqtt.section.saved')}>
+          {brokers.length === 0 ? (
+            <p className="typography-meta text-muted-foreground">{t('settings.mqtt.empty')}</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {brokers.map((broker) => (
+                <div key={broker.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                  <div className="flex flex-col">
+                    <span className="typography-meta font-medium">{broker.name}</span>
+                    <span className="typography-micro text-muted-foreground">{broker.url}</span>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button type="button" variant="ghost" size="xs" onClick={() => startEdit(broker)}>{t('settings.mqtt.action.edit')}</Button>
+                    <Button type="button" variant="ghost" size="xs" onClick={() => void remove(broker)}>{t('common.delete')}</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </SettingsSection>
+        <SettingsSection title={editingID ? t('settings.mqtt.section.edit') : t('settings.mqtt.section.add')}>
           <div className="flex flex-col gap-2">
-            {brokers.map((broker) => (
-              <div key={broker.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                <div className="flex flex-col">
-                  <span className="typography-meta font-medium">{broker.name}</span>
-                  <span className="typography-micro text-muted-foreground">{broker.url}</span>
-                </div>
-                <div className="flex gap-1">
-                  <Button type="button" variant="ghost" size="xs" onClick={() => startEdit(broker)}>{t('settings.mqtt.action.edit')}</Button>
-                  <Button type="button" variant="ghost" size="xs" onClick={() => remove(broker.id)}>{t('common.delete')}</Button>
-                </div>
-              </div>
-            ))}
+            <Input placeholder={t('settings.mqtt.field.name')} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input placeholder={t('settings.mqtt.field.url')} value={url} onChange={(e) => setUrl(e.target.value)} />
+            <p className="typography-micro text-muted-foreground">{t('settings.mqtt.field.url.hint')}</p>
+            <Input placeholder={t('settings.mqtt.field.username')} value={username} onChange={(e) => setUsername(e.target.value)} />
+            <Input placeholder={t('settings.mqtt.field.password')} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={testConnection} disabled={testing}>{testing ? t('settings.mqtt.action.testing') : t('settings.mqtt.action.test')}</Button>
+              <Button type="button" onClick={save}>{editingID ? t('settings.mqtt.action.update') : t('settings.mqtt.action.add')}</Button>
+              {editingID ? <Button type="button" variant="outline" onClick={resetForm}>{t('settings.mqtt.action.cancel')}</Button> : null}
+            </div>
           </div>
-        )}
-      </SettingsSection>
-      <SettingsSection title={editingID ? t('settings.mqtt.section.edit') : t('settings.mqtt.section.add')}>
-        <div className="flex flex-col gap-2">
-          <Input placeholder={t('settings.mqtt.field.name')} value={name} onChange={(e) => setName(e.target.value)} />
-          <Input placeholder={t('settings.mqtt.field.url')} value={url} onChange={(e) => setUrl(e.target.value)} />
-          <p className="typography-micro text-muted-foreground">{t('settings.mqtt.field.url.hint')}</p>
-          <Input placeholder={t('settings.mqtt.field.username')} value={username} onChange={(e) => setUsername(e.target.value)} />
-          <Input placeholder={t('settings.mqtt.field.password')} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={testConnection} disabled={testing}>{testing ? t('settings.mqtt.action.testing') : t('settings.mqtt.action.test')}</Button>
-            <Button type="button" onClick={save}>{editingID ? t('settings.mqtt.action.update') : t('settings.mqtt.action.add')}</Button>
-            {editingID ? <Button type="button" variant="outline" onClick={resetForm}>{t('settings.mqtt.action.cancel')}</Button> : null}
-          </div>
-        </div>
-      </SettingsSection>
-    </SettingsPageLayout>
+        </SettingsSection>
+      </SettingsPageLayout>
+      {dialog}
+    </>
   );
 }
