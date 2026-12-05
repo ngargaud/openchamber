@@ -13,7 +13,8 @@
 - `mqttBrokers.ts` stores saved brokers on the server (`/api/openchamber/mqtt/brokers`,
   backed by `<data-dir>/mqtt-brokers.json`) and caches them in localStorage for
   offline use. A malformed entry becomes an empty list, and a write broadcasts
-  `openchamber:mqtt-brokers-changed`.
+  `openchamber:mqtt-brokers-changed`. Editing a broker keeps its ID so tasks
+  linked to it stay linked.
 
 ## Decisions
 
