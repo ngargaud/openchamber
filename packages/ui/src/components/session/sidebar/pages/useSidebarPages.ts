@@ -33,6 +33,8 @@ export type SidebarPage = {
   open: boolean;
   toggle: () => void;
   shortcut: ShortcutActionId | null;
+  disabled?: boolean;
+  disabledReason?: string;
 };
 
 export const useSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
@@ -79,10 +81,12 @@ const useAvailableSidebarPages = (enabled: boolean): readonly SidebarPage[] => {
     pages.push(
       builtin('source-board', t('sourceBoard.title'), isSourceBoardOpen, (open) => ui().setSourceBoardOpen(open), 'toggle_source_board'),
       builtin('scheduled', t('sessions.sidebar.header.actions.scheduledTasks'), isScheduledOpen, (open) => ui().setScheduledTasksDialogOpen(open)),
+      {
+        ...builtin('event-tasks', t('sessions.sidebar.header.actions.eventTasks'), isEventTasksOpen, (open) => ui().setEventTasksDialogOpen(open)),
+        disabled: !hasMqttBrokers,
+        disabledReason: hasMqttBrokers ? undefined : t('sessions.sidebar.header.actions.eventTasks.noBroker'),
+      },
     );
-    if (hasMqttBrokers) {
-      pages.push(builtin('event-tasks', t('sessions.sidebar.header.actions.eventTasks'), isEventTasksOpen, (open) => ui().setEventTasksDialogOpen(open)));
-    }
     pages.push(
       builtin('archive', t('sessions.sidebar.nav.archive'), isArchiveOpen, (open) => ui().setArchivePageOpen(open), 'open_archive'),
       builtin('stats', t('usageStats.openAction'), isUsageOpen, (open) => ui().setUsageStatsPageOpen(open)),
