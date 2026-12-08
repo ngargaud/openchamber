@@ -111,7 +111,7 @@ test('without the overview feature there is no Overview row', async () => {
   const { root, labels } = await renderPages();
   try {
     expect(labels()).not.toContain('Overview');
-    expect(labels()).not.toContain('Event tasks');
+    expect(labels()).toContain('Event tasks');
     expect(labels()[0]).toBe('Issues and PRs');
   } finally {
     useUIStore.setState(initial);

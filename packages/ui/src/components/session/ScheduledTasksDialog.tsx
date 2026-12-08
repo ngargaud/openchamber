@@ -19,6 +19,7 @@ import { openSessionFromRoute } from '@/lib/router/openSessionFromRoute';
 import { PROJECT_ICON_MAP, resolveProjectColor, ProjectIconImage } from '@/lib/projectMeta';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
 import { cn, formatDirectoryName } from '@/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n';
 import type { ProjectEntry } from '@/lib/api/types';
 import {
@@ -339,11 +340,15 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
     if (!projectID) {
       return;
     }
-    if (enabled && (task.mqtt?.brokerId || task.mqtt?.broker)) {
+    if (enabled && task.mqtt) {
       try {
         const { readMqttBrokers } = await import('@/lib/mqttBrokers');
         const brokers = await readMqttBrokers();
-        const brokerID = task.mqtt?.brokerId;
+        if (brokers.length === 0) {
+          toast.error(t('sessions.scheduledTasks.dialog.brokerRemoved'));
+          return;
+        }
+        const brokerID = task.mqtt.brokerId;
         const brokerKnown = brokerID
           ? brokers.some((broker) => broker.id === brokerID)
           : brokers.some((broker) => broker.url.trim() === task.mqtt?.broker?.trim());
@@ -361,8 +366,10 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
       if (task.loopFile) {
         await setLoopScheduledTaskEnabled(projectID, task.id, enabled);
       } else {
-        const brokerRemovedError = 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
-        const nextTask = enabled && task.state?.lastError === brokerRemovedError
+        const brokerMissingError = 'No MQTT broker configured for this task. Add a broker and select it to enable this task.';
+        const legacyBrokerMissingError = 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
+        const hadBrokerMissingError = task.state?.lastError === brokerMissingError || task.state?.lastError === legacyBrokerMissingError;
+        const nextTask = enabled && hadBrokerMissingError
           ? { ...task, enabled, state: { ...task.state, lastError: undefined, lastStatus: 'idle' as const } }
           : { ...task, enabled };
         await upsertScheduledTask(projectID, nextTask);
@@ -576,6 +583,10 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
             const isBusy = mutatingTaskID === task.id;
             const status = task.state?.lastStatus || 'idle';
             const meta: TaskStatusMeta = STATUS_META[status];
+            const brokerMissing = !!task.mqtt && (
+              task.state?.lastError === 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.'
+              || task.state?.lastError === 'No MQTT broker configured for this task. Add a broker and select it to enable this task.'
+            );
             const statusLabel = status === 'queued' ? t('sessions.scheduledTasks.dialog.status.queued')
               : status === 'sent' ? t('sessions.scheduledTasks.dialog.status.sent')
               : status === 'skipped' ? t('sessions.scheduledTasks.dialog.status.skipped')
@@ -680,11 +691,12 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
                 </div>
 
                 {task.state?.lastError ? (() => {
-                  const brokerRemoved = task.state.lastError === 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
+                  const brokerMissing = task.state.lastError === 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.'
+                    || task.state.lastError === 'No MQTT broker configured for this task. Add a broker and select it to enable this task.';
                   return (
                     <ScheduledTaskNote
-                      message={brokerRemoved ? t('sessions.scheduledTasks.dialog.brokerRemoved') : task.state.lastError!}
-                      tone={brokerRemoved || status === 'queued' ? 'warning' : status === 'skipped' ? 'muted' : 'error'}
+                      message={brokerMissing ? t('sessions.scheduledTasks.dialog.brokerRemoved') : task.state.lastError!}
+                      tone={brokerMissing || status === 'queued' ? 'warning' : status === 'skipped' ? 'muted' : 'error'}
                       dimmed={!task.enabled}
                     />
                   );
@@ -692,23 +704,32 @@ export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-1">
-                    <label
-                      className={cn(
-                        'inline-flex cursor-pointer items-center gap-2 typography-micro font-medium',
-                        task.enabled ? 'text-foreground' : 'text-muted-foreground',
-                        isBusy && 'cursor-not-allowed opacity-50',
-                      )}
-                    >
-                      <Checkbox
-                        checked={task.enabled}
-                        onChange={(enabled) => void handleToggleEnabled(task, enabled)}
-                        ariaLabel={task.enabled
-                          ? t('sessions.scheduledTasks.dialog.taskToggle.pauseAria', { taskName: task.name })
-                          : t('sessions.scheduledTasks.dialog.taskToggle.enableAria', { taskName: task.name })}
-                        disabled={isBusy}
-                      />
-                      {task.enabled ? t('sessions.scheduledTasks.dialog.taskToggle.enabled') : t('sessions.scheduledTasks.dialog.taskToggle.paused')}
-                    </label>
+                    <Tooltip delayDuration={700}>
+                      <TooltipTrigger asChild>
+                        <label
+                          className={cn(
+                            'inline-flex cursor-pointer items-center gap-2 typography-micro font-medium',
+                            task.enabled ? 'text-foreground' : 'text-muted-foreground',
+                            isBusy && 'cursor-not-allowed opacity-50',
+                          )}
+                        >
+                          <Checkbox
+                            checked={task.enabled}
+                            onChange={(enabled) => void handleToggleEnabled(task, enabled)}
+                            ariaLabel={task.enabled
+                              ? t('sessions.scheduledTasks.dialog.taskToggle.pauseAria', { taskName: task.name })
+                              : t('sessions.scheduledTasks.dialog.taskToggle.enableAria', { taskName: task.name })}
+                            disabled={isBusy}
+                          />
+                          {task.enabled ? t('sessions.scheduledTasks.dialog.taskToggle.enabled') : t('sessions.scheduledTasks.dialog.taskToggle.paused')}
+                        </label>
+                      </TooltipTrigger>
+                      {brokerMissing && !task.enabled ? (
+                        <TooltipContent side="top">
+                          {t('sessions.scheduledTasks.dialog.brokerRemoved')}
+                        </TooltipContent>
+                      ) : null}
+                    </Tooltip>
                     {task.loopApproval ? <LoopApprovalMark reason={task.loopApproval} /> : null}
                   </div>
 

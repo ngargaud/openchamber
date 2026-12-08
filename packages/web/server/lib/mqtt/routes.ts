@@ -128,7 +128,7 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
                 enabled: false,
                 state: {
                   ...(task.state || {}),
-                  lastStatus: 'error',
+                  lastStatus: 'idle',
                   lastError: MQTT_BROKER_REMOVED_ERROR,
                   updatedAt: Date.now(),
                 },

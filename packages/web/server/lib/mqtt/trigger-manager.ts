@@ -43,6 +43,7 @@ export const createMqttTriggerManager = (deps: TriggerManagerDependencies) => {
   const active = new Map<string, ActiveSubscription>();
   const recent = new Map<string, number>();
   const lastTriggeredAt = new Map<string, number>();
+  const warnedMissingBroker = new Set<string>();
 
   const pruneRecent = () => {
     const now = Date.now();
@@ -55,8 +56,15 @@ export const createMqttTriggerManager = (deps: TriggerManagerDependencies) => {
     const brokerID = asNonEmptyString(task.mqtt?.brokerId);
     const saved = brokerID ? brokers.find((broker) => broker.id === brokerID) : undefined;
     if (brokerID && !saved) {
-      logger.warn('[mqtt-triggers] saved broker missing for task', { taskID: task.id, brokerID });
+      const warnKey = `${task.id}:${brokerID}`;
+      if (!warnedMissingBroker.has(warnKey)) {
+        warnedMissingBroker.add(warnKey);
+        logger.warn('[mqtt-triggers] saved broker missing for task', { taskID: task.id, brokerID });
+      }
       return null;
+    }
+    if (brokerID && saved) {
+      warnedMissingBroker.delete(`${task.id}:${brokerID}`);
     }
     if (saved) {
       return {
