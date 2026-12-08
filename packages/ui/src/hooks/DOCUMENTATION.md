@@ -166,8 +166,8 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 
 - `useHasMqttBrokers` starts from the localStorage cache and then reads the
   server-backed broker list, updating on `storage` and
-  `openchamber:mqtt-brokers-changed`. The event-tasks sidebar page appears only
-  while at least one broker is configured.
+  `openchamber:mqtt-brokers-changed`. The event-tasks sidebar page stays
+  visible and is disabled with a tooltip when no broker is configured.
 
 ## Decisions
 

@@ -669,10 +669,23 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
       normalizedTask.state.waitingForFolder = existingTask?.state.waitingForFolder;
 
       const nextBrokerID = normalizedTask.mqtt?.brokerId;
-      const savedIDs = nextBrokerID ? await savedBrokerIDs() : new Set<string>();
-      if (existingTask?.state?.lastError === MQTT_BROKER_REMOVED_ERROR && nextBrokerID && savedIDs.has(nextBrokerID)) {
+      const savedIDs = await savedBrokerIDs();
+      const canResolveBroker = Boolean(mqttBrokerStore);
+      const brokerMissing = existingTask?.state?.lastError === MQTT_BROKER_REMOVED_ERROR
+        || existingTask?.state?.lastError === 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
+      if (brokerMissing && nextBrokerID && savedIDs.has(nextBrokerID)) {
         normalizedTask.enabled = true;
         normalizedTask.state = { ...normalizedTask.state, lastError: undefined, lastStatus: 'idle' };
+      } else if (normalizedTask.mqtt && canResolveBroker) {
+        const brokerKnown = nextBrokerID ? savedIDs.has(nextBrokerID) : false;
+        if (!brokerKnown) {
+          normalizedTask.enabled = false;
+          normalizedTask.state = {
+            ...normalizedTask.state,
+            lastStatus: 'idle',
+            lastError: MQTT_BROKER_REMOVED_ERROR,
+          };
+        }
       }
 
       const nextTasks = current.scheduledTasks.slice();

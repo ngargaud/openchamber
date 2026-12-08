@@ -78,4 +78,4 @@ export type MqttTasksRuntime = {
 
 export type MqttLogger = Pick<Console, 'log' | 'warn'>;
 
-export const MQTT_BROKER_REMOVED_ERROR = 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
+export const MQTT_BROKER_REMOVED_ERROR = 'No MQTT broker configured for this task. Add a broker and select it to enable this task.';
