@@ -43,8 +43,6 @@ import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 
 const EDITOR_TOGGLE_BUTTON_CLASS = 'flex h-6 w-6 cursor-pointer items-center justify-center text-foreground transition-none outline-none focus:outline-none flex-shrink-0';
 
-const EDITOR_TOGGLE_BUTTON_CLASS = 'flex h-6 w-6 cursor-pointer items-center justify-center text-foreground transition-none outline-none focus:outline-none flex-shrink-0';
-
 export type ScheduledTaskScopeOption = { id: string; label: React.ReactNode };
 
 export function ScheduledTaskEditorDialog(props: {

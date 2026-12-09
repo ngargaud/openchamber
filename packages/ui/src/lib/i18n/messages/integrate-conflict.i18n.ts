@@ -136,4 +136,12 @@ export const integrateConflictI18n = {
     "gitView.integrate.conflict.kept": "Git non puido eliminar a copia temporal. Agora aparece como worktree e podes eliminala aí.",
     "gitView.integrate.conflict.sessionsHeld": "A integración rematou, pero unha sesión da copia temporal aínda non se detivo nin se moveu ao proxecto. OpenChamber segue tentándoo; Continuar téntao agora.",
   },
+  'sessions.scheduledTasks.editor.taskName.placeholderEvent': 'Task name',
+  'sessions.scheduledTasks.editor.title.editEvent': 'Edit event task',
+  'sessions.scheduledTasks.editor.title.newEvent': 'New event task',
+  'sessions.sidebar.header.actions.eventTasks.noBroker': 'Add an MQTT broker in Settings to use event tasks.',
+  'settings.mqtt.action.delete': 'Delete',
+  'settings.mqtt.confirm.delete': 'Delete "{name}"? Event tasks linked to this broker will be disabled.',
+  'sessions.scheduledTasks.editor.mqtt.handleRetained.description': 'Retained messages are delivered on subscribe, so this task may run as soon as it is saved.',
+  'settings.page.mqtt.title': 'MQTT',
 };

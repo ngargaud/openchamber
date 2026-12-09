@@ -187,4 +187,12 @@ export const connectLinkHeadersI18n = {
     "connectLink.headers.mobileUnsupported": "Esta ligazón inclúe cabeceiras de solicitude que a app móbil aínda non pode usar dende unha ligazón. Engade o servidor polo seu enderezo e introduce alí as cabeceiras.",
     "connectLink.headers.computerUnsupported": "Esta ligazón engade un computador e inclúe cabeceiras de solicitude, que ao engadir un computador aínda non se poden usar. Pide unha ligazón sen cabeceiras, ou engade o servidor como instancia remota e introduce alí as cabeceiras.",
   },
+  'sessions.scheduledTasks.editor.taskName.placeholderEvent': 'Task name',
+  'sessions.scheduledTasks.editor.title.editEvent': 'Edit event task',
+  'sessions.scheduledTasks.editor.title.newEvent': 'New event task',
+  'sessions.sidebar.header.actions.eventTasks.noBroker': 'Add an MQTT broker in Settings to use event tasks.',
+  'settings.mqtt.action.delete': 'Delete',
+  'settings.mqtt.confirm.delete': 'Delete "{name}"? Event tasks linked to this broker will be disabled.',
+  'sessions.scheduledTasks.editor.mqtt.handleRetained.description': 'Retained messages are delivered on subscribe, so this task may run as soon as it is saved.',
+  'settings.page.mqtt.title': 'MQTT',
 };
