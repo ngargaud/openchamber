@@ -204,4 +204,12 @@ export const sessionCostI18n = {
     "chat.toast.sessionCost.title": "O custo da sesión pasou de {threshold}",
     "chat.toast.sessionCost.openSession": "Abrir a sesión",
   },
+  'sessions.scheduledTasks.editor.taskName.placeholderEvent': 'Task name',
+  'sessions.scheduledTasks.editor.title.editEvent': 'Edit event task',
+  'sessions.scheduledTasks.editor.title.newEvent': 'New event task',
+  'sessions.sidebar.header.actions.eventTasks.noBroker': 'Add an MQTT broker in Settings to use event tasks.',
+  'settings.mqtt.action.delete': 'Delete',
+  'settings.mqtt.confirm.delete': 'Delete "{name}"? Event tasks linked to this broker will be disabled.',
+  'sessions.scheduledTasks.editor.mqtt.handleRetained.description': 'Retained messages are delivered on subscribe, so this task may run as soon as it is saved.',
+  'settings.page.mqtt.title': 'MQTT',
 };

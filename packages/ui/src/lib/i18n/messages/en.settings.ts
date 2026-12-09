@@ -228,6 +228,13 @@ export const settingsDict = {
   'settings.page.agents.title': 'Agents',
   'settings.page.commands.title': 'Commands',
   'settings.page.mcp.title': 'MCP',
+  'sessions.scheduledTasks.editor.taskName.placeholderEvent': 'Task name',
+  'sessions.scheduledTasks.editor.title.editEvent': 'Edit event task',
+  'sessions.scheduledTasks.editor.title.newEvent': 'New event task',
+  'sessions.sidebar.header.actions.eventTasks.noBroker': 'Add an MQTT broker in Settings to use event tasks.',
+  'settings.mqtt.action.delete': 'Delete',
+  'settings.mqtt.confirm.delete': 'Delete "{name}"? Event tasks linked to this broker will be disabled.',
+  'sessions.scheduledTasks.editor.mqtt.handleRetained.description': 'Retained messages are delivered on subscribe, so this task may run as soon as it is saved.',
   'settings.page.mqtt.title': 'MQTT',
   'settings.page.plugins.title': 'Plugins',
   'settings.page.skills.title': 'Skills',
@@ -3003,5 +3010,8 @@ export const settingsDict = {
   'settings.agents.sidebar.toast.disableFailed': 'Couldn\'t disable the agent: its config file could not be written',
   'settings.agents.sidebar.toast.enableFailed': 'Couldn\'t enable the agent: its config file could not be written',
   'settings.openchamber.keyboardShortcuts.action.search_prompt_history.label': "Search prompt history",
+  'settings.mqtt.action.cancel': 'Cancel',
+  'settings.mqtt.action.update': 'Save changes',
 
 } as const;
+
