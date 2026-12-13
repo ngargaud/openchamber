@@ -55,6 +55,17 @@ A task may carry an `mqtt` field instead of a `schedule`:
   disabled with the same error. Saving a task with a saved broker clears the
   error and re-enables it. The broker file is authoritative; a project that
   cannot be updated is logged and skipped without failing the broker write.
+- Broker availability is derived on every config read, not only on save: an
+  MQTT task whose `brokerId` is absent or not in `mqtt-brokers.json` reads back
+  disabled with that error, and reads back enabled once the broker is saved
+  again. This covers tasks written by an older build or while the broker store
+  was unavailable.
+- The runtime never falls back to a default broker URL. A task with no saved
+  broker is skipped, and its missing-broker warning is logged once instead of
+  on every reconcile tick.
+- A broker connection reports one connection error per outage. MQTT.js keeps
+  reconnecting every `reconnectPeriod`, but repeated failures stay silent until
+  a connect succeeds and the state resets.
 - Trigger deduplication is in memory and per process. Tasks and their stored
   credentials survive a container rebuild through the `openchamber_projects`
   volume mounted at the config projects directory.
@@ -67,6 +78,22 @@ Tasks copy neither the URL nor the credentials. Editing a broker in Settings now
 changes where existing tasks connect, and removing one leaves them unable to
 subscribe, which is why removal disables the affected tasks. A legacy URL is
 only used during migration to find the matching saved broker.
+
+### Why there is no default broker
+
+Earlier builds connected a task without a broker to `mqtt://localhost:1883`,
+which produced an endless reconnect loop and log lines on every instance that
+had no local broker. A task now connects only to a saved broker. Without one it
+is disabled with the no-broker error, so the user is told to add or select a
+broker instead of the server silently retrying a guess.
+
+### Why broker availability is re-derived on read
+
+The stored `enabled` flag is not enough. A task can have been written by an
+older build, or while the broker store was unavailable, and still say enabled
+with no resolvable broker. Deriving availability from `mqtt-brokers.json` on
+every read keeps the task list honest without rewriting project files, and
+saving a broker under the same ID re-enables the task on the next read.
 
 ### Why removing a broker disables its tasks instead of deleting them
 

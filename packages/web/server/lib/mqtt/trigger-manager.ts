@@ -9,7 +9,6 @@ import type {
 } from './types.js';
 import type { MqttBrokerStore } from './broker-store.js';
 
-const DEFAULT_BROKER = 'mqtt://localhost:1883';
 const DEDUP_TTL_MS = 60_000;
 const MIN_INTERVAL_DEFAULT = 0;
 
@@ -55,28 +54,19 @@ export const createMqttTriggerManager = (deps: TriggerManagerDependencies) => {
   const connectionForTask = (task: MqttTask, brokers: Awaited<ReturnType<MqttBrokerStore['readBrokers']>>) => {
     const brokerID = asNonEmptyString(task.mqtt?.brokerId);
     const saved = brokerID ? brokers.find((broker) => broker.id === brokerID) : undefined;
-    if (brokerID && !saved) {
-      const warnKey = `${task.id}:${brokerID}`;
+    if (!saved) {
+      const warnKey = `${task.id}:${brokerID ?? ''}`;
       if (!warnedMissingBroker.has(warnKey)) {
         warnedMissingBroker.add(warnKey);
-        logger.warn('[mqtt-triggers] saved broker missing for task', { taskID: task.id, brokerID });
+        logger.warn('[mqtt-triggers] no saved broker for task; skipping subscription', { taskID: task.id, brokerID: brokerID ?? null });
       }
       return null;
     }
-    if (brokerID && saved) {
-      warnedMissingBroker.delete(`${task.id}:${brokerID}`);
-    }
-    if (saved) {
-      return {
-        brokerUrl: saved.url,
-        username: asNonEmptyString(saved.username) || undefined,
-        password: asNonEmptyString(saved.password) || undefined,
-      };
-    }
+    warnedMissingBroker.delete(`${task.id}:${brokerID ?? ''}`);
     return {
-      brokerUrl: asNonEmptyString(task.mqtt?.broker) || DEFAULT_BROKER,
-      username: asNonEmptyString(task.mqtt?.username) || undefined,
-      password: asNonEmptyString(task.mqtt?.password) || undefined,
+      brokerUrl: saved.url,
+      username: asNonEmptyString(saved.username) || undefined,
+      password: asNonEmptyString(saved.password) || undefined,
     };
   };
   const qosForTask = (task: MqttTask): MqttQos => task.mqtt?.qos === 1 || task.mqtt?.qos === 2 ? task.mqtt.qos : 0;

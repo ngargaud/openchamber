@@ -5,14 +5,16 @@ import { mkdtemp, rm, readFile, writeFile } from 'fs/promises';
 import { createProjectConfigRuntime } from './project-config.js';
 import { createProjectIdFromPath } from './project-id.js';
 
-const createRuntime = async () => {
+const createRuntime = async ({ readBrokers } = {}) => {
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'oc-scheduled-project-config-'));
-  const runtime = createProjectConfigRuntime({
+  const dependencies = {
     fsPromises: await import('fs/promises'),
     path,
     projectsDirPath: tempRoot,
     createTaskID: () => 'task-fixed-id',
-  });
+  };
+  if (readBrokers) dependencies.mqttBrokerStore = { readBrokers };
+  const runtime = createProjectConfigRuntime(dependencies);
   return {
     runtime,
     tempRoot,
@@ -1261,8 +1263,10 @@ describe('project-config loop reconciliation', () => {
     }
   }, 20_000);
 
-  it('replaces the opposite trigger when a task changes kind and preserves MQTT password whitespace', async () => {
-    const { runtime, cleanup } = await createRuntime();
+  it('replaces the opposite trigger when a task changes kind and migrates a legacy broker URL to its saved ID', async () => {
+    const { runtime, cleanup } = await createRuntime({
+      readBrokers: async () => [{ id: 'broker-1', name: 'Local', url: 'ws://mqtt:1883', username: 'reader', password: '  secret  ' }],
+    });
     const projectID = 'task-trigger-kind';
     const execution = { prompt: 'Run', providerID: 'openai', modelID: 'gpt-4.1' };
     try {
@@ -1281,14 +1285,14 @@ describe('project-config loop reconciliation', () => {
         mqtt: {
           topic: 'incoming/+',
           broker: 'ws://mqtt:1883',
-          username: 'reader',
-          password: '  secret  ',
           qos: 2,
         },
         execution,
       });
       expect(event.task.schedule).toBeUndefined();
-      expect(event.task.mqtt).toMatchObject({ topic: 'incoming/+', broker: 'ws://mqtt:1883', username: 'reader', password: '  secret  ', qos: 2 });
+      expect(event.task.mqtt).toMatchObject({ topic: 'incoming/+', brokerId: 'broker-1', qos: 2 });
+      expect(event.task.mqtt.broker).toBeUndefined();
+      expect(event.task.enabled).toBe(true);
 
       const backToScheduled = await runtime.upsertScheduledTask(projectID, {
         id: event.task.id,
@@ -1298,6 +1302,41 @@ describe('project-config loop reconciliation', () => {
       });
       expect(backToScheduled.task.mqtt).toBeUndefined();
       expect(backToScheduled.task.schedule).toMatchObject({ kind: 'daily', times: ['10:00'] });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('disables an MQTT task without a saved broker and re-enables it when the broker is saved', async () => {
+    const brokers = [];
+    const { runtime, cleanup } = await createRuntime({ readBrokers: async () => brokers });
+    const projectID = 'task-broker-availability';
+    const execution = { prompt: 'Run', providerID: 'openai', modelID: 'gpt-4.1' };
+    const noBrokerError = 'No MQTT broker configured for this task. Add a broker and select it to enable this task.';
+    try {
+      const missing = await runtime.upsertScheduledTask(projectID, {
+        id: 'task-missing',
+        name: 'Missing broker',
+        mqtt: { topic: 'incoming/+', brokerId: 'broker-1' },
+        execution,
+      });
+      expect(missing.task.enabled).toBe(false);
+      expect(missing.task.state.lastError).toBe(noBrokerError);
+
+      const unlinked = await runtime.upsertScheduledTask(projectID, {
+        id: 'task-unlinked',
+        name: 'No broker',
+        mqtt: { topic: 'incoming/#' },
+        execution,
+      });
+      expect(unlinked.task.enabled).toBe(false);
+      expect(unlinked.task.state.lastError).toBe(noBrokerError);
+
+      brokers.push({ id: 'broker-1', name: 'Local', url: 'ws://mqtt:1883', username: '', password: '' });
+      const listed = await runtime.listScheduledTasks(projectID);
+      expect(listed.find((task) => task.id === 'task-missing')).toMatchObject({ enabled: true });
+      expect(listed.find((task) => task.id === 'task-missing').state.lastError).toBeUndefined();
+      expect(listed.find((task) => task.id === 'task-unlinked')).toMatchObject({ enabled: false });
     } finally {
       await cleanup();
     }

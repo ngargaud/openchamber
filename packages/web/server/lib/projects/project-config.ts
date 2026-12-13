@@ -39,7 +39,12 @@ import {
 } from './project-setup.js';
 
 const PROJECT_CONFIG_VERSION = 1;
+const LEGACY_MQTT_BROKER_REMOVED_ERROR = 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
 const MAX_CRON_LENGTH = 200;
+const mqttBrokerReferenceSchema = z.object({
+  brokerId: z.string().optional(),
+  broker: z.string().optional(),
+}).passthrough();
 const worktreeCleanupSchema = z.object({
   projectID: z.string().regex(/^[a-zA-Z0-9._:-]+$/),
   projectDirectory: z.string().min(1),
@@ -314,12 +319,12 @@ const normalizeTaskForStorage = (value: JsonValue | ScheduledTaskInput, options:
   if (!schedule && !hasMqtt) throw new Error('schedule is required');
   const mqttInput = (() => {
     const raw = mqttProvided ? value.mqtt : undefined;
-    if (!raw || typeof raw !== 'object') return raw;
-    const record = raw as Record<string, unknown>;
-    if (typeof record.brokerId === 'string' && record.brokerId.trim()) return raw;
-    const brokerURL = asNonEmptyString(record.broker);
+    const parsed = mqttBrokerReferenceSchema.safeParse(raw);
+    if (!parsed.success) return raw;
+    if (asNonEmptyString(parsed.data.brokerId)) return raw;
+    const brokerURL = asNonEmptyString(parsed.data.broker);
     const brokerID = brokerURL ? options.brokerIDForURL?.(brokerURL) : undefined;
-    return brokerID ? { ...record, brokerId: brokerID } : raw;
+    return brokerID ? { ...parsed.data, brokerId: brokerID } : raw;
   })();
   const mqtt = toSchedule
     ? undefined
@@ -390,16 +395,27 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
 
   const { withFileWriteLock } = createProjectFileLocks({ fsPromises, path });
 
-  const brokerIDForURL = async (): Promise<((brokerURL: string) => string | undefined) | undefined> => {
-    if (!mqttBrokerStore) return undefined;
+  const readBrokerSnapshot = async () => {
+    if (!mqttBrokerStore) return null;
     const brokers = await mqttBrokerStore.readBrokers();
-    return (brokerURL) => brokers.find((broker) => broker.url === brokerURL)?.id;
+    return {
+      ids: new Set(brokers.map((broker) => broker.id)),
+      idForURL: (brokerURL: string) => brokers.find((broker) => broker.url === brokerURL)?.id,
+    };
   };
 
-  const savedBrokerIDs = async (): Promise<Set<string>> => {
-    if (!mqttBrokerStore) return new Set();
-    const brokers = await mqttBrokerStore.readBrokers();
-    return new Set(brokers.map((broker) => broker.id));
+  const applyBrokerAvailability = (task: ScheduledTask, savedBrokerIDs: ReadonlySet<string>): void => {
+    if (!task.mqtt) return;
+    const brokerID = asNonEmptyString(task.mqtt.brokerId);
+    if (brokerID && savedBrokerIDs.has(brokerID)) {
+      if (task.state?.lastError === MQTT_BROKER_REMOVED_ERROR || task.state?.lastError === LEGACY_MQTT_BROKER_REMOVED_ERROR) {
+        task.enabled = true;
+        task.state = { ...task.state, lastError: undefined, lastStatus: 'idle' };
+      }
+      return;
+    }
+    task.enabled = false;
+    task.state = { ...task.state, lastStatus: 'idle', lastError: MQTT_BROKER_REMOVED_ERROR };
   };
 
   const taskIDFactory = isTaskFactory(createTaskID)
@@ -470,7 +486,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     if (strict && parsed.scheduledTasks !== undefined && !isJsonArray(parsed.scheduledTasks)) throw new Error('Stored scheduled tasks are malformed');
     const tasksRaw = isJsonArray(parsed.scheduledTasks) ? parsed.scheduledTasks : [];
     const now = Date.now();
-    const resolveBrokerID = await brokerIDForURL();
+    const brokers = await readBrokerSnapshot();
     const scheduledTasks: ScheduledTask[] = [];
     const rawTasksByID = new Map<string, JsonValue>();
     for (const task of tasksRaw) {
@@ -482,8 +498,9 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
           existingTask: null,
           allowCreate: true,
           refreshUpdatedAt: false,
-          brokerIDForURL: resolveBrokerID,
+          brokerIDForURL: brokers?.idForURL,
         });
+        if (brokers) applyBrokerAvailability(normalized, brokers.ids);
         scheduledTasks.push(normalized);
         rawTasksByID.set(normalized.id, task);
       } catch (error) {
@@ -578,35 +595,18 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
         : -1;
       const existingTask = existingIndex >= 0 ? current.scheduledTasks[existingIndex] : null;
 
+      const brokers = await readBrokerSnapshot();
       const normalizedTask = normalizeTaskForStorage(assertTaskTextWithinLimits(taskInput), {
         now,
         createId: taskIDFactory,
         existingTask,
         allowCreate: true,
-        brokerIDForURL: await brokerIDForURL(),
+        brokerIDForURL: brokers?.idForURL,
       });
       normalizedTask.state = keepServerOwnedState(normalizedTask.state, existingTask?.state);
       taskSync.assignOwnership(normalizedTask, existingTask, options?.localRunState);
 
-      const nextBrokerID = normalizedTask.mqtt?.brokerId;
-      const savedIDs = await savedBrokerIDs();
-      const canResolveBroker = Boolean(mqttBrokerStore);
-      const brokerMissing = existingTask?.state?.lastError === MQTT_BROKER_REMOVED_ERROR
-        || existingTask?.state?.lastError === 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
-      if (brokerMissing && nextBrokerID && savedIDs.has(nextBrokerID)) {
-        normalizedTask.enabled = true;
-        normalizedTask.state = { ...normalizedTask.state, lastError: undefined, lastStatus: 'idle' };
-      } else if (normalizedTask.mqtt && canResolveBroker) {
-        const brokerKnown = nextBrokerID ? savedIDs.has(nextBrokerID) : false;
-        if (!brokerKnown) {
-          normalizedTask.enabled = false;
-          normalizedTask.state = {
-            ...normalizedTask.state,
-            lastStatus: 'idle',
-            lastError: MQTT_BROKER_REMOVED_ERROR,
-          };
-        }
-      }
+      if (brokers) applyBrokerAvailability(normalizedTask, brokers.ids);
 
       const nextTasks = current.scheduledTasks.slice();
       const created = !existingTask;
