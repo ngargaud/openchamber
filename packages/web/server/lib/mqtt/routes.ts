@@ -122,7 +122,6 @@ export const registerMqttRoutes = (app: Application, dependencies: MqttRouteDepe
               const brokerUrl = asNonEmptyString(task.mqtt?.broker);
               const removed = brokerID ? removedIDs.has(brokerID) : Boolean(brokerUrl && removedUrls.has(brokerUrl));
               if (!task.mqtt || !removed) continue;
-              if (task.enabled === false && task.state?.lastError === MQTT_BROKER_REMOVED_ERROR) continue;
               await dependencies.projectConfigRuntime.upsertScheduledTask(projectID, {
                 ...task,
                 enabled: false,

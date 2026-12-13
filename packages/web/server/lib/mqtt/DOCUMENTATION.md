@@ -95,6 +95,13 @@ with no resolvable broker. Deriving availability from `mqtt-brokers.json` on
 every read keeps the task list honest without rewriting project files, and
 saving a broker under the same ID re-enables the task on the next read.
 
+The read alone would lose that re-enable: the sync that follows a read writes
+the derived `state` back to the project file, and a state-only write used to
+keep the stored `enabled: false` while dropping the broker-missing error, which
+made the task disabled with no marker and kept it from ever re-enabling. A
+state write now stores the derived `enabled` beside the derived state, so the
+first read after the broker is saved persists the task as enabled.
+
 ### Why removing a broker disables its tasks instead of deleting them
 
 The task keeps its prompt, targeting, and trigger settings so saving it with a

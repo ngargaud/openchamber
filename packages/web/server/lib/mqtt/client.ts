@@ -91,6 +91,10 @@ export const createMqttClientApi = (connect: MqttConnect | null): MqttClientApi 
       state.connected = false;
     });
     client.on('error', (error) => {
+      if (state.connected) {
+        console.warn(`[mqtt] connection error for ${brokerUrl}: ${String(error)}`);
+        return;
+      }
       if (state.failureLogged) return;
       state.failureLogged = true;
       console.warn(`[mqtt] connection error for ${brokerUrl}: ${String(error)}`);

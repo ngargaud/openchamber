@@ -54,7 +54,13 @@ describe('mqtt client logging', () => {
     client.emit('connect');
     expect(log.mock.calls.filter(([message]) => String(message).includes('connected to'))).toHaveLength(1);
 
-    client.emit('error', new Error('connect ECONNREFUSED 127.0.0.1:1883'));
+    client.emit('error', new Error('keepalive timeout'));
     expect(errors()).toHaveLength(2);
+
+    client.emit('close');
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      client.emit('error', new Error('connect ECONNREFUSED 127.0.0.1:1883'));
+    }
+    expect(errors()).toHaveLength(3);
   });
 });

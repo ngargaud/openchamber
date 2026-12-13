@@ -1337,6 +1337,11 @@ describe('project-config loop reconciliation', () => {
       expect(listed.find((task) => task.id === 'task-missing')).toMatchObject({ enabled: true });
       expect(listed.find((task) => task.id === 'task-missing').state.lastError).toBeUndefined();
       expect(listed.find((task) => task.id === 'task-unlinked')).toMatchObject({ enabled: false });
+
+      await runtime.updateScheduledTaskState(projectID, 'task-missing', { lastStatus: 'idle' });
+      const afterStateWrite = await runtime.listScheduledTasks(projectID);
+      expect(afterStateWrite.find((task) => task.id === 'task-missing')).toMatchObject({ enabled: true });
+      expect(afterStateWrite.find((task) => task.id === 'task-missing').state.lastError).toBeUndefined();
     } finally {
       await cleanup();
     }

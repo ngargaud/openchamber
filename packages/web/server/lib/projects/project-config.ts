@@ -12,7 +12,7 @@ import type { PlatformPath } from 'node:path';
 import type { JsonObject, JsonValue } from '../magic-prompts/runtime.js';
 import type { StorageSwitch } from '../project-context/contracts.js';
 import { isLoopCheckApproved, type DiscoveredLoop, type LoopDefinition } from '../scheduled-tasks/loops.js';
-import type { ScheduledTask, ScheduledTaskConfig, ScheduledTaskInput, ScheduledTaskSchedule, ScheduledTaskState, ScheduledTaskWriteOptions, ScheduledWorktreeCleanup, SharedProjectDocument, SharedProjectRead } from './contracts.js';
+import type { ScheduledTask, ScheduledTaskInput, ScheduledTaskSchedule, ScheduledTaskState, ScheduledTaskStatePatch, ScheduledTaskWriteOptions, ScheduledWorktreeCleanup, SharedProjectDocument, SharedProjectRead } from './contracts.js';
 
 import { resolvePlansDirectory } from './plans-directory.js';
 import { createProjectFileLocks } from './file-lock.js';
@@ -84,7 +84,6 @@ interface StoredProjectTasks {
 interface StoredTaskSelection {
   replacedIDs?: Set<string>;
   stateUpdatedID?: string | null;
-  consumedOnce?: boolean;
 }
 
 type TaskScheduleSource = { times?: unknown; time?: unknown; timezone?: unknown };
@@ -514,14 +513,12 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     };
   };
 
-  const toStoredTasks = (config: StoredProjectTasks, tasks: ScheduledTask[], { replacedIDs = new Set(), stateUpdatedID = null, consumedOnce = false }: StoredTaskSelection = {}) => (
+  const toStoredTasks = (config: StoredProjectTasks, tasks: ScheduledTask[], { replacedIDs = new Set(), stateUpdatedID = null }: StoredTaskSelection = {}) => (
     tasks.map((task) => {
       if (replacedIDs.has(task.id)) return task;
       const stored = config.rawTasksByID.get(task.id);
       if (!isJsonObject(stored) && !isJsonArray(stored)) return task;
-      if (task.id !== stateUpdatedID) return stored;
-      if (consumedOnce) return { ...stored, enabled: false, runsOn: task.runsOn, syncEnabled: task.syncEnabled, state: task.state };
-      return { ...stored, state: task.state };
+      return task.id === stateUpdatedID ? { ...stored, enabled: task.enabled, state: task.state } : stored;
     })
   );
 
@@ -603,7 +600,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
         allowCreate: true,
         brokerIDForURL: brokers?.idForURL,
       });
-      normalizedTask.state = keepServerOwnedState(normalizedTask.state, existingTask?.state);
+      keepServerOwnedState(normalizedTask.state, existingTask?.state);
       taskSync.assignOwnership(normalizedTask, existingTask, options?.localRunState);
 
       if (brokers) applyBrokerAvailability(normalizedTask, brokers.ids);
@@ -657,7 +654,50 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     });
   };
 
-  const updateScheduledTaskStateIf: ScheduledTaskConfig['updateScheduledTaskStateIf'] = async (projectID, taskID, predicate, statePatch, options) => {
+  const updateScheduledTaskState = async (projectID: string, taskID: string, statePatch: ScheduledTaskStatePatch) => {
+    return withProjectWriteLock(projectID, async () => {
+      const normalizedTaskID = asNonEmptyString(taskID);
+      if (!normalizedTaskID) {
+        throw new Error('taskId is required');
+      }
+
+      const current = await readProjectConfigFromDisk(projectID);
+      const taskIndex = current.scheduledTasks.findIndex((task) => task.id === normalizedTaskID);
+      const currentTask = current.scheduledTasks[taskIndex];
+      if (!currentTask) {
+        return { task: null, tasks: current.scheduledTasks, updated: false };
+      }
+
+      const patchObject = hasStateFields(statePatch) ? statePatch : {};
+      const nextTask: ScheduledTask = {
+        ...currentTask,
+        state: normalizeState(
+          {
+            ...currentTask.state,
+            ...patchObject,
+            updatedAt: Date.now(),
+          },
+          currentTask.state,
+        ),
+      };
+
+      const nextTasks = current.scheduledTasks.slice();
+      nextTasks[taskIndex] = nextTask;
+
+      await writeProjectConfigToDisk(projectID, {
+        version: PROJECT_CONFIG_VERSION,
+        scheduledTasks: toStoredTasks(current, nextTasks, { stateUpdatedID: nextTask.id }),
+      });
+
+      return {
+        task: nextTask,
+        tasks: nextTasks,
+        updated: true,
+      };
+    });
+  };
+
+  const updateScheduledTaskStateIf = async (projectID: string, taskID: string, predicate: (task: ScheduledTask) => boolean, statePatch: ScheduledTaskStatePatch) => {
     return withProjectWriteLock(projectID, async () => {
       const normalizedTaskID = asNonEmptyString(taskID);
       if (!normalizedTaskID) {
@@ -682,25 +722,25 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
         };
       }
 
-      const consumedOnce = currentTask.enabled && currentTask.schedule.kind === 'once' && options?.consumeOnce(currentTask) === true;
       const patchObject = hasStateFields(statePatch) ? statePatch : {};
-      const state = { ...currentTask.state, ...patchObject, updatedAt: Date.now() };
-      if (consumedOnce) state.nextRunAt = undefined;
       const nextTask: ScheduledTask = {
         ...currentTask,
-        state: normalizeState(state, currentTask.state),
+        state: normalizeState(
+          {
+            ...currentTask.state,
+            ...patchObject,
+            updatedAt: Date.now(),
+          },
+          currentTask.state,
+        ),
       };
-      if (consumedOnce) {
-        nextTask.enabled = false;
-        taskSync.assignOwnership(nextTask, currentTask, true);
-      }
 
       const nextTasks = current.scheduledTasks.slice();
       nextTasks[taskIndex] = nextTask;
 
       await writeProjectConfigToDisk(projectID, {
         version: PROJECT_CONFIG_VERSION,
-        scheduledTasks: toStoredTasks(current, nextTasks, { stateUpdatedID: nextTask.id, consumedOnce }),
+        scheduledTasks: toStoredTasks(current, nextTasks, { stateUpdatedID: nextTask.id }),
       });
 
       return {
@@ -710,9 +750,6 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
       };
     });
   };
-
-  const updateScheduledTaskState: ScheduledTaskConfig['updateScheduledTaskState'] = (projectID, taskID, patch) =>
-    updateScheduledTaskStateIf(projectID, taskID, () => true, patch);
 
   const reconcileLoopTasks = async (projectID: string, loops: DiscoveredLoop[]) => {
     return withProjectWriteLock(projectID, async () => {
