@@ -24,10 +24,11 @@ export const createTasksSyncAdapter = ({ projectConfigRuntime: store, projectIde
   store.configureTaskSyncDevice(deviceId);
   const itemOf = (task: ScheduledTask) => {
     const definition: PortableTask = {
-      id: task.id, name: task.name, schedule: task.schedule, execution: task.execution,
+      id: task.id, name: task.name, execution: task.execution,
       enabled: task.syncEnabled ?? task.enabled,
       runsOn: task.runsOn ?? (task.enabled ? deviceId : null),
     };
+    if (task.schedule) definition.schedule = task.schedule;
     if (task.runInWorktree) definition.runInWorktree = true;
     if (task.baseBranch) definition.baseBranch = task.baseBranch;
     return jsonItem(definition);
