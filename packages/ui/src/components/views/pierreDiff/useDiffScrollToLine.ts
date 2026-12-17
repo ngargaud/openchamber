@@ -35,8 +35,8 @@ export const useDiffScrollToLine = ({
 
     if (fileDiff?.isPartial) {
       if (!isWithinHunk(fileDiff, lineNumber, side)) return false;
-    } else if (instance.isLineInCollapsedContext(lineNumber, side)) {
-      instance.revealLine(lineNumber, side);
+    } else if ((instance as any).isLineInCollapsedContext?.(lineNumber, side)) {
+      (instance as any).revealLine(lineNumber, side);
       return false;
     }
 
