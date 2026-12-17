@@ -235,6 +235,14 @@ export const createNavigationActions: UIStoreSlice<
       : { openGuestPageId: null });
   },
 
+  forceCloseGuestPage: (expectedId) => {
+    const current = get().openGuestPageId;
+    if (!current) return;
+    if (expectedId !== undefined && current !== expectedId) return;
+    clearGuestPageDirtyForGuest(current);
+    set({ openGuestPageId: null });
+  },
+
   closeMainSurfaces: () => {
     const state = get();
     if (!state.isScheduledTasksDialogOpen && !state.isEventTasksDialogOpen && !state.isArchivePageOpen && !state.isIntegrationsCatalogOpen && !state.isUsageStatsPageOpen && !state.isSourceBoardOpen && !state.isOverviewOpen && !state.worktreesPageProjectId && !state.spacesPageProjectId && !state.runOverviewKey && !state.openGuestPageId) {

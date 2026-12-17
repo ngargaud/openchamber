@@ -44,39 +44,39 @@ async function loadDictionary(locale: Locale): Promise<I18nDictionary> {
 
 async function importDictionary(locale: Locale): Promise<I18nDictionary> {
   const mod = locale === 'zh-CN'
-    ? await import('./messages/zh-CN') as { dict: I18nDictionary }
+    ? await import('./messages/zh-CN') as unknown as Record<string, string>
     : locale === 'fr'
-      ? await import('./messages/fr') as { dict: I18nDictionary }
+      ? await import('./messages/fr') as unknown as Record<string, string>
       : locale === 'nl'
-        ? await import('./messages/nl') as { dict: I18nDictionary }
+        ? await import('./messages/nl') as unknown as Record<string, string>
     : locale === 'zh-TW'
-      ? await import('./messages/zh-TW') as { dict: I18nDictionary }
+      ? await import('./messages/zh-TW') as unknown as Record<string, string>
       : locale === 'es'
-        ? await import('./messages/es') as { dict: I18nDictionary }
+        ? await import('./messages/es') as unknown as Record<string, string>
         : locale === 'pt-BR'
-          ? await import('./messages/pt-BR') as { dict: I18nDictionary }
+          ? await import('./messages/pt-BR') as unknown as Record<string, string>
           : locale === 'uk'
-            ? await import('./messages/uk') as { dict: I18nDictionary }
+            ? await import('./messages/uk') as unknown as Record<string, string>
             : locale === 'ko'
-              ? await import('./messages/ko') as { dict: I18nDictionary }
+              ? await import('./messages/ko') as unknown as Record<string, string>
               : locale === 'pl'
-                ? await import('./messages/pl') as { dict: I18nDictionary }
+                ? await import('./messages/pl') as unknown as Record<string, string>
                 : locale === 'de'
-                  ? await import('./messages/de') as { dict: I18nDictionary }
+                  ? await import('./messages/de') as unknown as Record<string, string>
                   : locale === 'ja'
-                    ? await import('./messages/ja') as { dict: I18nDictionary }
+                    ? await import('./messages/ja') as unknown as Record<string, string>
                     : locale === 'tr'
-                      ? await import('./messages/tr') as { dict: I18nDictionary }
+                      ? await import('./messages/tr') as unknown as Record<string, string>
                       : locale === 'ar'
                         ? await import('./messages/ar')
                         : locale === 'he'
                           ? await import('./messages/he')
                           : locale === 'it'
-                            ? await import('./messages/it')
+                            ? await import('./messages/it') as unknown as Record<string, string>
                             : locale === 'gl'
-                              ? await import('./messages/gl')
+                              ? await import('./messages/gl') as unknown as Record<string, string>
                               : { dict: enDict };
-  return mod.dict;
+  return mod.dict as I18nDictionary;
 }
 
 export const useI18nStore = create<I18nState>()((set, get) => {

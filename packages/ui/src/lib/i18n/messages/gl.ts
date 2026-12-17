@@ -109,7 +109,7 @@ import { tooltipsWorkspaceI18n } from './tooltips-workspace.i18n';
 import { tooltipsPanelI18n } from './tooltips-panel.i18n';
 import { tooltipsChatI18n } from './tooltips-chat.i18n';
 
-export const dict: LocaleDictionary = {
+export const dict: Record<string, string> = {
   "agents.builtin.build": "Desenvolvemento",
   "agents.builtin.plan": "Planificación",
   "agents.builtin.general": "Xeneralista",
