@@ -54,6 +54,9 @@ import { identifyHubCaller } from '../nodes/wiring.js';
 import { registerProjectIconRoutes } from '../appearance/project-icon-routes.js';
 import { registerAppearanceRoutes } from '../appearance/routes.js';
 import { registerScheduledTaskRoutes } from '../scheduled-tasks/routes.js';
+import { registerMqttRoutes } from '../mqtt/routes.js';
+import { createMqttBrokerStore } from '../mqtt/broker-store.js';
+import { createProjectIdFromPath } from '../projects/project-id.js';
 import { fillScheduledWorktreeBridge } from '../scheduled-tasks/worktree-bridge.js';
 import { shareWorktreeCreation } from '../node-self/satellite.js';
 import { configureSatelliteCredentials } from '../nodes/satellites-git.js';
@@ -202,6 +205,7 @@ type RouteDependencies =
     openChamberSessionService: NonNullable<SessionOptions['sessionService']>;
     openChamberControlService: Parameters<typeof registerOpenChamberControlRoutes>[1]['controlService'] & Pick<NonNullable<GuestOptions['workflowReads']>, 'resolveSessionDirectory'>;
     sessionFoldersStore?: SessionFoldersStore; sessionDraftsStore?: ReturnType<typeof createSessionDraftsStore>;
+    mqttClient?: Parameters<typeof registerMqttRoutes>[1]['mqttClient'];
     getOpenChamberEventClients: () => Set<EventClient>;
     writeSseEvent: ReturnType<typeof createNotificationEmitterRuntime>['writeSseEvent'];
     worktreeBootstrapStore: ReturnType<typeof createWorktreeBootstrapStore>;
@@ -452,6 +456,17 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       scheduledTaskService,
       getOpenChamberEventClients,
       writeSseEvent,
+    });
+
+    const mqttBrokerStore = createMqttBrokerStore({ fsPromises, path, dataDir: openchamberDataDir });
+    registerMqttRoutes(app, {
+      mqttClient: routeDependencies.mqttClient ?? null,
+      mqttBrokerStore,
+      readSettingsFromDiskMigrated,
+      sanitizeProjects,
+      chatsScopeID: createProjectIdFromPath(managedChatsRoot),
+      projectConfigRuntime,
+      scheduledTasksRuntime,
     });
 
     registerOpenChamberSessionRoutes(app, {

@@ -139,7 +139,7 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
     return result.task;
   };
 
-  const run = async (projectId: string, task: ScheduledTask, reason: 'manual' | 'scheduled', scheduledFor?: number, claimed: ScheduledTaskStatePatch = {}) => {
+  const run = async (projectId: string, task: ScheduledTask, reason: 'manual' | 'scheduled' | 'mqtt', scheduledFor?: number, claimed: ScheduledTaskStatePatch = {}) => {
     const triggeredAt = Date.now();
     const key = `${projectId}:${task.id}`;
     if (admissions.has(key)) {
@@ -163,7 +163,7 @@ export const createExistingSessionTasks = ({ projectConfigRuntime, messageQueueR
     try {
       if (scheduled) {
         const claim = await projectConfigRuntime.updateScheduledTaskStateIf(projectId, task.id,
-          (candidate) => canAdmit(candidate) && (task.schedule.kind !== 'once' || sameSchedule(candidate, task)) && (!isFiniteNumber(candidate.state?.lastScheduledFor) || Math.abs(candidate.state.lastScheduledFor - (scheduledFor === undefined ? Number.NaN : scheduledFor)) > 5_000),
+          (candidate) => canAdmit(candidate) && (task.schedule?.kind !== 'once' || sameSchedule(candidate, task)) && (!isFiniteNumber(candidate.state?.lastScheduledFor) || Math.abs(candidate.state.lastScheduledFor - (scheduledFor === undefined ? Number.NaN : scheduledFor)) > 5_000),
           { lastScheduledFor: scheduledFor, waitingForFolder: undefined, nextRunAt: undefined, ...claimed });
         if (!claim.updated) return { ok: false, skipped: true };
       }

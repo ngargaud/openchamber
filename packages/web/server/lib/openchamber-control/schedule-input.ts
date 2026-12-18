@@ -1,6 +1,8 @@
 import { asNonEmptyString, isBoolean, isString } from '../shared/guards.js';
 import { OpenChamberControlError } from './error.js';
 import type { ControlInput } from './contracts.js';
+import type { ControlMqttTask } from '../mqtt/control-task-fields.js';
+import { buildTaskTrigger, patchTaskTrigger, type TaskSchedule } from './task-trigger.js';
 
 interface TaskExecution {
   prompt: string;
@@ -15,19 +17,14 @@ interface TaskExecution {
   permissionAutoAccept?: boolean;
 }
 
-type TaskSchedule =
-  | { kind: 'daily'; times: string[]; timezone?: string }
-  | { kind: 'weekly'; times: string[]; weekdays: number[]; timezone?: string }
-  | { kind: 'once'; date: string; time: string; timezone?: string }
-  | { kind: 'cron'; cron: string | null; timezone?: string };
-
 export interface ControlTask {
   id?: string;
   loopFile?: string;
   name: string;
   enabled: boolean;
-  schedule: TaskSchedule;
+  schedule?: TaskSchedule;
   execution: TaskExecution;
+  mqtt?: ControlMqttTask;
   targetSessionId?: unknown;
   runInWorktree?: unknown;
   cleanupWorktree?: unknown;
@@ -138,12 +135,12 @@ export const buildScheduledTask = (input: ControlInput) => {
   const task: ControlTask = {
     name,
     enabled: input.disabled !== true,
-    schedule: buildSchedule(input),
     execution: {
       prompt,
       ...model,
     },
   };
+  Object.assign(task, buildTaskTrigger(input, buildSchedule));
   if (hasText(input.agent)) task.execution.agent = input.agent.trim();
   if (hasText(input.check)) task.execution.check = input.check.trim();
   if (hasText(input.variant)) task.execution.variant = input.variant.trim();
@@ -204,27 +201,7 @@ export const patchScheduledTask = (existing: ControlTask & { id: string }, input
     name = asNonEmptyString(input.name);
     if (!name) throw new OpenChamberControlError('name cannot be empty', 400);
   }
-  const selectors = (['daily', 'weekly', 'once', 'cron'] as const).filter((key) => input[key] !== undefined);
-  if (selectors.length > 1 || (selectors.length === 1 && !asNonEmptyString(input[selectors[0] ?? 'daily']))) {
-    throw new OpenChamberControlError('Provide exactly one nonempty daily, weekly, once, or cron selector', 400);
-  }
-  const timezone = asNonEmptyString(input.timezone);
-  let schedule = selectors.length === 1
-    ? buildSchedule(input)
-    : (timezone ? { ...existing.schedule, timezone } : existing.schedule);
-  if (input.time !== undefined) {
-    const time = asNonEmptyString(input.time);
-    if (!time || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-      throw new OpenChamberControlError('time must be HH:mm', 400);
-    }
-    if (schedule.kind === 'once') {
-      schedule = { ...schedule, time };
-    } else if (schedule.kind === 'weekly' && schedule.times.length === 1) {
-      schedule = { ...schedule, times: [time] };
-    } else {
-      throw new OpenChamberControlError('time requires a once or single-time weekly schedule; provide an explicit schedule to replace other schedules', 400);
-    }
-  }
+  const { schedule, mqtt } = patchTaskTrigger(input, existing, buildSchedule);
 
   assertWorktreeIsolation(
     input,
@@ -235,9 +212,10 @@ export const patchScheduledTask = (existing: ControlTask & { id: string }, input
     targetSessionId: input.targetSessionId === undefined ? existing.targetSessionId : input.targetSessionId,
     name,
     enabled: isBoolean(input.disabled) ? !input.disabled : existing.enabled,
-    schedule,
     execution,
   };
+  if (schedule) patch.schedule = schedule;
+  if (mqtt) patch.mqtt = mqtt;
   if (input.runInWorktree !== undefined) patch.runInWorktree = input.runInWorktree;
   if (input.cleanupWorktree !== undefined) patch.cleanupWorktree = input.cleanupWorktree;
   if (input.baseBranch !== undefined) patch.baseBranch = asNonEmptyString(input.baseBranch);

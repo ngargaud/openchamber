@@ -14,12 +14,14 @@ export const SidebarPageRow: React.FC<{ page: SidebarPage }> = ({ page }) => {
   const row = (
     <button
       type="button"
-      onClick={page.toggle}
+      onClick={page.disabled ? undefined : page.toggle}
       aria-pressed={page.open}
+      aria-disabled={page.disabled || undefined}
       style={{ paddingInlineStart: sessionTreeRowPaddingLeft(0) }}
       className={cn(
         'my-px flex w-full items-center gap-1.5 rounded-md py-[5px] pe-2.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         page.open ? 'oc-selected text-interactive-selection-foreground' : 'hover:bg-interactive-hover/60',
+        page.disabled && 'cursor-not-allowed opacity-50 hover:bg-transparent',
       )}
     >
       <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center text-muted-foreground">
@@ -30,12 +32,12 @@ export const SidebarPageRow: React.FC<{ page: SidebarPage }> = ({ page }) => {
       </span>
     </button>
   );
-  if (!shortcut) return row;
+  if (!shortcut && !page.disabledReason) return row;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{row}</TooltipTrigger>
+      <TooltipTrigger asChild><span className="block">{row}</span></TooltipTrigger>
       <TooltipContent side="top">
-        <TooltipLabelWithShortcut label={page.label} shortcut={shortcut} />
+        {page.disabledReason ? <span>{page.disabledReason}</span> : <TooltipLabelWithShortcut label={page.label} shortcut={shortcut} />}
       </TooltipContent>
     </Tooltip>
   );

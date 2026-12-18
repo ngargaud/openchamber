@@ -124,8 +124,51 @@ own their contracts in `project-context/DOCUMENTATION.md` and
   drop seconds after an hour to fit row metadata and localize complete unit text.
 - AI rename checks eligibility only while its controls are open and requires the
   small model; unavailable configuration disables it with an explanation.
+- Event tasks live in a separate dialog, sidebar page, mobile surface, and editor
+  mode. The list filters event tasks by the stored `mqtt` field, and the editor
+  writes `mqtt` instead of a schedule.
+- The event broker picker lists only saved brokers and shows their names. The
+  task stores the selected broker's ID; the server resolves its URL and
+  credentials when it subscribes.
+- Brokers are stored in `<data-dir>/mqtt-brokers.json` and cached in localStorage
+  for offline reads. Removing a broker disables its tasks and marks them broken;
+  re-enabling one requires saving the task while its ID is a saved broker, which
+  clears the error and enables it. An open task dialog reloads when the broker
+  list changes. A failed reload keeps the last known list instead of showing an
+  empty one.
+- Event prompt and topic templates accept `{{payload}}`, `{{topic}}`,
+  `{{payload.key}}`, and nested paths. Event editor copy uses event-specific
+  title, description, and task-name placeholder.
+- "Run now" is unavailable for event tasks because an event run needs the
+  message that triggers it.
 
 ## Decisions
+
+### Why a failed task reload keeps the last list
+
+A failed fetch is not an empty task list. Clearing the list on an error makes a
+transient server or network failure look like the user deleted every task, and
+hides the tasks until the next successful reload.
+
+### Why re-enabling checks the saved broker list
+
+A disabled task can outlive the broker it was saved with. Accepting a toggle
+without checking would re-enable a subscription the server cannot serve; the
+editor instead asks the user to pick another broker in that case.
+
+### Why event tasks use the scheduled editor in a separate mode
+
+Event tasks share the execution fields, targeting, and save path with scheduled
+tasks. A `mode` prop changes the trigger fields and editor copy, so the two task
+kinds stay separate in the UI without a second editor to keep in step.
+
+### Why tasks copy broker credentials
+
+Brokers live in browser localStorage and can be edited or removed later. A task
+stores the URL and credentials it was saved with, so changing the broker list
+does not silently change where an existing task connects or which identity it
+uses.
+
 
 ### Why the branch picker explicitly focuses its input
 

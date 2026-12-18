@@ -19,6 +19,7 @@ import { openSessionFromRoute } from '@/lib/router/openSessionFromRoute';
 import { PROJECT_ICON_MAP, resolveProjectColor, ProjectIconImage } from '@/lib/projectMeta';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
 import { cn, formatDirectoryName } from '@/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n';
 import type { ProjectEntry } from '@/lib/api/types';
 import {
@@ -44,9 +45,10 @@ import { CHAT_DRAFT_PROJECT_ID } from '@/lib/chatDirectories';
 import { isVSCodeRuntime } from '@/lib/desktop';
 import { createTaskRequestGate, mayCommitTaskList, mayEndTaskLoad } from './scheduledTasksRequests';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
-import { formatSchedule } from './scheduledTaskSchedule';
 import { RunHereButton, ScheduledTaskRunnerLine } from './ScheduledTaskRunner';
 import { useAccountDevices } from './scheduledTaskDevice';
+import { filterTasksByMode, formatTaskSummary } from './scheduledTaskViewHelpers';
+import { ScheduledTaskRunNowButton } from './ScheduledTaskRunNowButton';
 
 
 const TaskModelLine: React.FC<{ task: ScheduledTask }> = ({ task }) => {
@@ -156,9 +158,8 @@ const LoopApprovalMark: React.FC<{ reason: NonNullable<ScheduledTask['loopApprov
 
 export type ScheduledTasksLeaveReason = 'session' | 'file';
 
-export function ScheduledTasksView({ layout, onLeave }: {
-  layout: 'page' | 'mobile';
-  onLeave: (reason: ScheduledTasksLeaveReason) => void;
+export function ScheduledTasksView({ layout, onLeave, mode = 'scheduled' }: {
+  layout: 'page' | 'mobile'; onLeave: (reason: ScheduledTasksLeaveReason) => void; mode?: 'scheduled' | 'event';
 }) {
   const { t } = useI18n();
   const timeFormatPreference = useUIStore((state) => state.timeFormatPreference);
@@ -229,8 +230,8 @@ export function ScheduledTasksView({ layout, onLeave }: {
       return;
     }
     listOwnerRef.current = projectID;
-    setTasks(nextTasks);
-  }, []);
+    setTasks(filterTasksByMode(nextTasks, mode));
+  }, [mode]);
 
   const reloadTasks = React.useCallback(async (projectID: string, options?: { silent?: boolean }) => {
     if (!projectID) {
@@ -263,9 +264,6 @@ export function ScheduledTasksView({ layout, onLeave }: {
         return;
       }
       toast.error(error instanceof Error ? error.message : t('sessions.scheduledTasks.dialog.toast.loadFailed'));
-      if (!options?.silent) {
-        commitTaskList(projectID, []);
-      }
     } finally {
       if (mayEndTaskLoad(taskRequestGate, projectID, request, selectedProjectRef.current)) {
         setLoading(false);
@@ -286,6 +284,14 @@ export function ScheduledTasksView({ layout, onLeave }: {
 
   React.useEffect(() => {
     let timeoutID: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (timeoutID) {
+        clearTimeout(timeoutID);
+      }
+      timeoutID = setTimeout(() => {
+        void reloadTasks(selectedProjectID, { silent: true });
+      }, 400);
+    };
     const unsubscribe = subscribeOpenchamberEvents((event) => {
       if (event.type !== 'scheduled-task-ran') {
         return;
@@ -293,17 +299,14 @@ export function ScheduledTasksView({ layout, onLeave }: {
       if (event.projectId !== selectedProjectID) {
         return;
       }
-      if (timeoutID) {
-        clearTimeout(timeoutID);
-      }
-      timeoutID = setTimeout(() => {
-        void reloadTasks(selectedProjectID, { silent: true });
-      }, 400);
+      scheduleReload();
     });
+    window.addEventListener('openchamber:mqtt-brokers-changed', scheduleReload);
     return () => {
       if (timeoutID) {
         clearTimeout(timeoutID);
       }
+      window.removeEventListener('openchamber:mqtt-brokers-changed', scheduleReload);
       unsubscribe();
     };
   }, [selectedProjectID, reloadTasks]);
@@ -336,13 +339,39 @@ export function ScheduledTasksView({ layout, onLeave }: {
     if (!projectID) {
       return;
     }
+    if (enabled && task.mqtt) {
+      try {
+        const { readMqttBrokers } = await import('@/lib/mqttBrokers');
+        const brokers = await readMqttBrokers();
+        if (brokers.length === 0) {
+          toast.error(t('sessions.scheduledTasks.dialog.brokerRemoved'));
+          return;
+        }
+        const brokerID = task.mqtt.brokerId;
+        const brokerKnown = brokerID
+          ? brokers.some((broker) => broker.id === brokerID)
+          : brokers.some((broker) => broker.url.trim() === task.mqtt?.broker?.trim());
+        if (!brokerKnown) {
+          toast.error(t('sessions.scheduledTasks.dialog.brokerRemoved'));
+          return;
+        }
+      } catch {
+        // If broker list can't be read, allow the toggle attempt to proceed.
+      }
+    }
     setMutatingTaskID(task.id);
     setTasks((prev) => prev.map((item) => (item.id === task.id ? { ...item, enabled, loopApproval: undefined } : item)));
     try {
       if (task.loopFile) {
         await setLoopScheduledTaskEnabled(projectID, task.id, enabled);
       } else {
-        await upsertScheduledTask(projectID, { ...task, enabled });
+        const brokerMissingError = 'No MQTT broker configured for this task. Add a broker and select it to enable this task.';
+        const legacyBrokerMissingError = 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
+        const hadBrokerMissingError = task.state?.lastError === brokerMissingError || task.state?.lastError === legacyBrokerMissingError;
+        const nextTask = enabled && hadBrokerMissingError
+          ? { ...task, enabled, state: { ...task.state, lastError: undefined, lastStatus: 'idle' as const } }
+          : { ...task, enabled };
+        await upsertScheduledTask(projectID, nextTask);
       }
       await reloadTasks(projectID, { silent: true });
     } catch (error) {
@@ -553,6 +582,10 @@ export function ScheduledTasksView({ layout, onLeave }: {
             const isBusy = mutatingTaskID === task.id;
             const status = task.state?.lastStatus || 'idle';
             const meta: TaskStatusMeta = STATUS_META[status];
+            const brokerMissing = !!task.mqtt && (
+              task.state?.lastError === 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.'
+              || task.state?.lastError === 'No MQTT broker configured for this task. Add a broker and select it to enable this task.'
+            );
             const statusLabel = status === 'queued' ? t('sessions.scheduledTasks.dialog.status.queued')
               : status === 'sent' ? t('sessions.scheduledTasks.dialog.status.sent')
               : status === 'skipped' ? t('sessions.scheduledTasks.dialog.status.skipped')
@@ -580,7 +613,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
                     {task.name}
                   </div>
                   <div className="typography-micro truncate text-muted-foreground">
-                    {formatSchedule(task.schedule, t)}
+                    {formatTaskSummary(task, t)}
                   </div>
                   <div className="typography-micro flex min-w-0 items-center gap-1 text-muted-foreground" title={task.execution.useDefaults ? undefined : `${task.execution.providerID ?? ''}/${task.execution.modelID ?? ''}`}>
                     <TaskModelLine task={task} />
@@ -656,29 +689,46 @@ export function ScheduledTasksView({ layout, onLeave }: {
                   ) : null}
                 </div>
 
-                {task.state?.lastError ? (
-                  <ScheduledTaskNote message={task.state.lastError} tone={status === 'queued' ? 'warning' : status === 'skipped' ? 'muted' : 'error'} dimmed={!task.enabled} />
-                ) : null}
+                {task.state?.lastError ? (() => {
+                  const brokerMissing = task.state.lastError === 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.'
+                    || task.state.lastError === 'No MQTT broker configured for this task. Add a broker and select it to enable this task.';
+                  return (
+                    <ScheduledTaskNote
+                      message={brokerMissing ? t('sessions.scheduledTasks.dialog.brokerRemoved') : task.state.lastError!}
+                      tone={brokerMissing || status === 'queued' ? 'warning' : status === 'skipped' ? 'muted' : 'error'}
+                      dimmed={!task.enabled}
+                    />
+                  );
+                })() : null}
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-1">
-                    <label
-                      className={cn(
-                        'inline-flex cursor-pointer items-center gap-2 typography-micro font-medium',
-                        task.enabled ? 'text-foreground' : 'text-muted-foreground',
-                        isBusy && 'cursor-not-allowed opacity-50',
-                      )}
-                    >
-                      <Checkbox
-                        checked={task.enabled}
-                        onChange={(enabled) => void handleToggleEnabled(task, enabled)}
-                        ariaLabel={task.enabled
-                          ? t('sessions.scheduledTasks.dialog.taskToggle.pauseAria', { taskName: task.name })
-                          : t('sessions.scheduledTasks.dialog.taskToggle.enableAria', { taskName: task.name })}
-                        disabled={isBusy}
-                      />
-                      {task.enabled ? t('sessions.scheduledTasks.dialog.taskToggle.enabled') : t('sessions.scheduledTasks.dialog.taskToggle.paused')}
-                    </label>
+                    <Tooltip delayDuration={700}>
+                      <TooltipTrigger asChild>
+                        <label
+                          className={cn(
+                            'inline-flex cursor-pointer items-center gap-2 typography-micro font-medium',
+                            task.enabled ? 'text-foreground' : 'text-muted-foreground',
+                            isBusy && 'cursor-not-allowed opacity-50',
+                          )}
+                        >
+                          <Checkbox
+                            checked={task.enabled}
+                            onChange={(enabled) => void handleToggleEnabled(task, enabled)}
+                            ariaLabel={task.enabled
+                              ? t('sessions.scheduledTasks.dialog.taskToggle.pauseAria', { taskName: task.name })
+                              : t('sessions.scheduledTasks.dialog.taskToggle.enableAria', { taskName: task.name })}
+                            disabled={isBusy}
+                          />
+                          {task.enabled ? t('sessions.scheduledTasks.dialog.taskToggle.enabled') : t('sessions.scheduledTasks.dialog.taskToggle.paused')}
+                        </label>
+                      </TooltipTrigger>
+                      {brokerMissing && !task.enabled ? (
+                        <TooltipContent side="top">
+                          {t('sessions.scheduledTasks.dialog.brokerRemoved')}
+                        </TooltipContent>
+                      ) : null}
+                    </Tooltip>
                     {task.loopApproval ? <LoopApprovalMark reason={task.loopApproval} /> : null}
                   </div>
 
@@ -694,14 +744,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
                         <Icon name="chat-1" className="h-4 w-4" /> {t('sessions.scheduledTasks.dialog.actions.openSession')}
                       </Button>
                     ) : null}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleRunNow(task)}
-                      disabled={isBusy}
-                    >
-                      <Icon name="play" className="h-4 w-4" /> {t('sessions.scheduledTasks.dialog.actions.runNow')}
-                    </Button>
+                    {!task.mqtt ? <ScheduledTaskRunNowButton disabled={isBusy} onRun={() => void handleRunNow(task)} /> : null}
                     <Button
                       variant="outline"
                       size="sm"
@@ -785,6 +828,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
         task={editorTask}
         projectId={editorOwnerRef.current || selectedProjectID}
         scopes={editorScopes}
+        mode={mode}
         onOpenChange={setEditorOpen}
         onSave={handleSaveTask}
       />
@@ -796,5 +840,5 @@ export function ScheduledTasksDialog() {
   const open = useUIStore((state) => state.isScheduledTasksDialogOpen);
   const setOpen = useUIStore((state) => state.setScheduledTasksDialogOpen);
   const leave = React.useCallback(() => setOpen(false), [setOpen]);
-  return open ? <ScheduledTasksView layout="page" onLeave={leave} /> : null;
+  return open ? <ScheduledTasksView layout="page" mode="scheduled" onLeave={leave} /> : null;
 }

@@ -4,6 +4,8 @@ import { DateTime, IANAZone } from '../shared/luxon.js';
 import { CronExpressionParser } from 'cron-parser';
 import { z } from 'zod';
 import { readProcessInstance } from '../scheduled-tasks/process-instance.js';
+import { normalizeMqttTrigger } from '../mqtt/config-normalizer.js';
+import { MQTT_BROKER_REMOVED_ERROR } from '../mqtt/types.js';
 import { asNonEmptyString, isBoolean, isRecord, isString } from '../shared/object-guards.js';
 import type { promises as fsPromises } from 'node:fs';
 import type { PlatformPath } from 'node:path';
@@ -37,7 +39,12 @@ import {
 } from './project-setup.js';
 
 const PROJECT_CONFIG_VERSION = 1;
+const LEGACY_MQTT_BROKER_REMOVED_ERROR = 'MQTT broker removed: the saved broker is no longer configured. Select another broker to re-enable this task.';
 const MAX_CRON_LENGTH = 200;
+const mqttBrokerReferenceSchema = z.object({
+  brokerId: z.string().optional(),
+  broker: z.string().optional(),
+}).passthrough();
 const worktreeCleanupSchema = z.object({
   projectID: z.string().regex(/^[a-zA-Z0-9._:-]+$/),
   projectDirectory: z.string().min(1),
@@ -58,6 +65,7 @@ export interface ProjectConfigDependencies {
   createTaskID?: () => string;
   switchNotesTodosStorage?: (projectID: string, change: StorageSwitch) => Promise<void>;
   storageIdOf?: (projectID: string) => string;
+  mqttBrokerStore?: Pick<import('../mqtt/broker-store.js').MqttBrokerStore, 'readBrokers'> | null;
 }
 
 interface NormalizeTaskOptions {
@@ -66,6 +74,7 @@ interface NormalizeTaskOptions {
   existingTask: ScheduledTask | null | undefined;
   allowCreate: boolean;
   refreshUpdatedAt?: boolean;
+  brokerIDForURL?: ((brokerURL: string) => string | undefined) | undefined;
 }
 
 interface StoredProjectTasks {
@@ -306,7 +315,25 @@ const normalizeTaskForStorage = (value: JsonValue | ScheduledTaskInput, options:
     ? value.enabled
     : (existingTask?.enabled ?? true);
 
-  const schedule = normalizeSchedule(value.schedule, existingTask?.schedule);
+  const mqttProvided = value.mqtt !== undefined;
+  const scheduleProvided = value.schedule !== undefined;
+  const toMqtt = mqttProvided && !scheduleProvided;
+  const toSchedule = scheduleProvided && !mqttProvided;
+  const hasMqtt = !toSchedule && (mqttProvided || Boolean(existingTask?.mqtt));
+  const schedule = toMqtt ? null : normalizeSchedule(value.schedule, existingTask?.schedule);
+  if (!schedule && !hasMqtt) throw new Error('schedule is required');
+  const mqttInput = (() => {
+    const raw = mqttProvided ? value.mqtt : undefined;
+    const parsed = mqttBrokerReferenceSchema.safeParse(raw);
+    if (!parsed.success) return raw;
+    if (asNonEmptyString(parsed.data.brokerId)) return raw;
+    const brokerURL = asNonEmptyString(parsed.data.broker);
+    const brokerID = brokerURL ? options.brokerIDForURL?.(brokerURL) : undefined;
+    return brokerID ? { ...parsed.data, brokerId: brokerID } : raw;
+  })();
+  const mqtt = toSchedule
+    ? undefined
+    : normalizeMqttTrigger(mqttInput, existingTask?.mqtt);
   const targetSessionId = asNonEmptyString(value.targetSessionId);
   if (value.targetSessionId != null && value.targetSessionId !== '' && !targetSessionId) throw new Error('targetSessionId is invalid');
   if (targetSessionId && !/^[A-Za-z0-9_-]{4,128}$/.test(targetSessionId)) throw new Error('targetSessionId is invalid');
@@ -341,14 +368,9 @@ const normalizeTaskForStorage = (value: JsonValue | ScheduledTaskInput, options:
     updatedAt: refreshUpdatedAt ? nowMs : baseState.updatedAt ?? nowMs,
   };
 
-  const storedTask: ScheduledTask = {
-    id,
-    name,
-    enabled,
-    schedule,
-    execution,
-    state,
-  };
+  const storedTask: ScheduledTask = { id, name, enabled, execution, state };
+  if (schedule) storedTask.schedule = schedule;
+  if (mqtt) storedTask.mqtt = mqtt;
   if (loopFile) storedTask.loopFile = loopFile;
   if (runInWorktree) storedTask.runInWorktree = true;
   if (baseBranchRaw) storedTask.baseBranch = baseBranchRaw;
@@ -369,9 +391,33 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
   const {
     fsPromises, path, projectsDirPath, createTaskID, switchNotesTodosStorage,
     storageIdOf = (projectID: string) => projectID,
+    mqttBrokerStore = null,
   } = deps;
 
   const { withFileWriteLock } = createProjectFileLocks({ fsPromises, path });
+
+  const readBrokerSnapshot = async () => {
+    if (!mqttBrokerStore) return null;
+    const brokers = await mqttBrokerStore.readBrokers();
+    return {
+      ids: new Set(brokers.map((broker) => broker.id)),
+      idForURL: (brokerURL: string) => brokers.find((broker) => broker.url === brokerURL)?.id,
+    };
+  };
+
+  const applyBrokerAvailability = (task: ScheduledTask, savedBrokerIDs: ReadonlySet<string>): void => {
+    if (!task.mqtt) return;
+    const brokerID = asNonEmptyString(task.mqtt.brokerId);
+    if (brokerID && savedBrokerIDs.has(brokerID)) {
+      if (task.state?.lastError === MQTT_BROKER_REMOVED_ERROR || task.state?.lastError === LEGACY_MQTT_BROKER_REMOVED_ERROR) {
+        task.enabled = true;
+        task.state = { ...task.state, lastError: undefined, lastStatus: 'idle' };
+      }
+      return;
+    }
+    task.enabled = false;
+    task.state = { ...task.state, lastStatus: 'idle', lastError: MQTT_BROKER_REMOVED_ERROR };
+  };
 
   const taskIDFactory = isTaskFactory(createTaskID)
     ? createTaskID
@@ -441,6 +487,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
     if (strict && parsed.scheduledTasks !== undefined && !isJsonArray(parsed.scheduledTasks)) throw new Error('Stored scheduled tasks are malformed');
     const tasksRaw = isJsonArray(parsed.scheduledTasks) ? parsed.scheduledTasks : [];
     const now = Date.now();
+    const brokers = await readBrokerSnapshot();
     const scheduledTasks: ScheduledTask[] = [];
     const rawTasksByID = new Map<string, JsonValue>();
     for (const task of tasksRaw) {
@@ -452,7 +499,9 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
           existingTask: null,
           allowCreate: true,
           refreshUpdatedAt: false,
+          brokerIDForURL: brokers?.idForURL,
         });
+        if (brokers) applyBrokerAvailability(normalized, brokers.ids);
         scheduledTasks.push(normalized);
         rawTasksByID.set(normalized.id, task);
       } catch (error) {
@@ -473,7 +522,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
       if (!isJsonObject(stored) && !isJsonArray(stored)) return task;
       if (task.id !== stateUpdatedID) return stored;
       if (consumedOnce) return { ...stored, enabled: false, runsOn: task.runsOn, syncEnabled: task.syncEnabled, state: task.state };
-      return { ...stored, state: task.state };
+      return { ...stored, enabled: task.enabled, state: task.state };
     })
   );
 
@@ -547,14 +596,18 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
         : -1;
       const existingTask = existingIndex >= 0 ? current.scheduledTasks[existingIndex] : null;
 
+      const brokers = await readBrokerSnapshot();
       const normalizedTask = normalizeTaskForStorage(assertTaskTextWithinLimits(taskInput), {
         now,
         createId: taskIDFactory,
         existingTask,
         allowCreate: true,
+        brokerIDForURL: brokers?.idForURL,
       });
       normalizedTask.state = keepServerOwnedState(normalizedTask.state, existingTask?.state);
       taskSync.assignOwnership(normalizedTask, existingTask, options?.localRunState);
+
+      if (brokers) applyBrokerAvailability(normalizedTask, brokers.ids);
 
       const nextTasks = current.scheduledTasks.slice();
       const created = !existingTask;
@@ -630,7 +683,7 @@ export const createProjectConfigRuntime = (deps: ProjectConfigDependencies) => {
         };
       }
 
-      const consumedOnce = currentTask.enabled && currentTask.schedule.kind === 'once' && options?.consumeOnce(currentTask) === true;
+      const consumedOnce = currentTask.enabled && currentTask.schedule?.kind === 'once' && options?.consumeOnce(currentTask) === true;
       const patchObject = hasStateFields(statePatch) ? statePatch : {};
       const state = { ...currentTask.state, ...patchObject, updatedAt: Date.now() };
       if (consumedOnce) state.nextRunAt = undefined;

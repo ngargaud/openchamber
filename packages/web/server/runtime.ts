@@ -124,6 +124,9 @@ import { createScheduledTasksRuntime } from './lib/scheduled-tasks/runtime.js';
 import { createRunCheckCommand } from './lib/scheduled-tasks/run-check.js';
 import { createReadSessionDefaults, resolveSessionDefaults } from './lib/scheduled-tasks/session-defaults.js';
 import { createChatsScope } from './lib/scheduled-tasks/chats-scope.js';
+import { mqttClient } from './lib/mqtt/client.js';
+import { createMqttBrokerStore } from './lib/mqtt/broker-store.js';
+import { createMqttRuntimeBridge } from './lib/mqtt/runtime-bridge.js';
 import { createChatDirectoryCleanupRuntime } from './lib/chat-directories/runtime.js';
 import { createUnregisteredScheduledWorktreeBridge } from './lib/scheduled-tasks/worktree-bridge.js';
 import { createServerStartupRuntime } from './lib/server-frame/server-startup-runtime.js';
@@ -744,11 +747,14 @@ const movedUserDirs = await migrateLegacyUserDirs({
 });
 if (movedUserDirs.length > 0) console.log(`[data-dir] Copied ${movedUserDirs.join(', ')} into ${OPENCHAMBER_USER_CONFIG_ROOT}`);
 
+const mqttBrokerStore = createMqttBrokerStore({ fsPromises, path, dataDir: OPENCHAMBER_USER_CONFIG_ROOT });
+
 const { projectIdentityRuntime, projectConfigRuntime, projectContextRuntime, agentMemoryRuntime, storageIdOf, projectIdsSharingStorage, startProjectIdentities } = composeProjectStorage({
   dataDir: OPENCHAMBER_USER_CONFIG_ROOT,
   projectsDirPath: OPENCHAMBER_PROJECTS_CONFIG_DIR,
   onContextChanged: (projectId) => broadcastOpenChamberUiEvent({ type: 'openchamber:project-context-changed', properties: { projectId } }),
   adoptEnvironment: (source, target) => environmentStore.adoptProject(source, target),
+  mqttBrokerStore,
 });
 
 const isAgentMemoryEnabled = async () => {
@@ -1850,6 +1856,7 @@ const refreshOpenCodeAfterConfigChange: typeof openCodeLifecycleRuntime.refreshO
 const startHealthMonitoring = () => openCodeLifecycleRuntime.startHealthMonitoring(HEALTH_CHECK_INTERVAL);
 const scheduledChatsScope = createChatsScope(OPENCHAMBER_CHATS_DIR);
 const scheduledWorktreeBridge = createUnregisteredScheduledWorktreeBridge();
+const mqttRuntimeBridge = createMqttRuntimeBridge(console, mqttBrokerStore);
 const scheduledTasksRuntime = createScheduledTasksRuntime({
   isTrustedDirectory: openCodeTrust.isTrusted,
   projectConfigRuntime,
@@ -1890,24 +1897,19 @@ const scheduledTasksRuntime = createScheduledTasksRuntime({
   persistSessionGoal: (sessionID, directory, goal) =>
     persistSessionMetadataPatch(sessionID, { openchamber: { goal } }, { directory }),
   setSessionAutoAccept: (sessionId, enabled, directory) => permissionAutoAcceptRuntime.setSessionMode(sessionId, enabled, directory),
+  onTasksChanged: mqttRuntimeBridge.onTasksChanged,
   emitTaskRunEvent: (event) => {
     for (const client of uiOpenChamberEventClients) {
       try {
-        const properties: ScheduledTaskRanProperties = {
-          projectId: scheduledChatsScope.toPublicID(event.projectID),
-          taskId: event.taskID,
-          ranAt: event.ranAt,
-          status: event.status,
-        };
+        const properties: ScheduledTaskRanProperties = { projectId: scheduledChatsScope.toPublicID(event.projectID), taskId: event.taskID, ranAt: event.ranAt, status: event.status };
         if (event.sessionID) properties.sessionId = event.sessionID;
         writeSseEvent(client, { type: 'openchamber:scheduled-task-ran', properties });
-      } catch {
-        uiOpenChamberEventClients.delete(client);
-      }
+      } catch { uiOpenChamberEventClients.delete(client); }
     }
   },
   logger: console,
 });
+mqttRuntimeBridge.initialize(scheduledTasksRuntime);
 const emitSessionCreatedEvent = (event: SessionCreatedEvent) => {
   for (const client of uiOpenChamberEventClients) {
     try {
@@ -2731,6 +2733,7 @@ async function main(options: WebUiServerOptions = {}) {
     sessionTodosRuntime,
     usageHistoryRuntime,
     scheduledWorktreeBridge,
+    mqttClient,
     crypto,
     fs,
     os,
@@ -2916,6 +2919,7 @@ async function main(options: WebUiServerOptions = {}) {
   } catch (error) {
     console.warn('[ScheduledTasks] Failed to start runtime:', (isRecord(error) && error.message) || error);
   }
+  mqttRuntimeBridge.reconcile();
   memoryDreaming.start();
 
   void relayService.reconcile();

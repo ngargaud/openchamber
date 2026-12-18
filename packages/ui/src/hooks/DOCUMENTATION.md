@@ -179,6 +179,13 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - `useBlobImageUrl` owns the object URL of the Blob it shows. One layout effect keyed on that Blob creates and revokes it, so a StrictMode double run or an unmount leaves no URL behind.
 - A new Blob with the same bytes keeps the URL already painted, so the `<img>` keeps its element, its `src` and its decoded picture. A Blob of the same size and type keeps that URL while its bytes are compared; any other Blob gets a URL of its own.
 
+### Event task sidebar pages
+
+- `useHasMqttBrokers` starts from the localStorage cache and then reads the
+  server-backed broker list, updating on `storage` and
+  `openchamber:mqtt-brokers-changed`. The event-tasks sidebar page stays
+  visible and is disabled with a tooltip when no broker is configured.
+
 ## Decisions
 
 ### Why an image Blob with the same bytes keeps its object URL
